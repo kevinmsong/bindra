@@ -78,7 +78,7 @@ def _molecules(run_directory: Path, processed: Path, splits: Path, regime: str,
     meta = run_directory / MOLECULE_CACHE_META
     if cache.exists() and meta.exists() and not refresh:
         recorded = json.loads(meta.read_text(encoding="utf-8"))
-        if recorded.get("split_id") == split_id and recorded.get("regime") == regime:
+        if recorded.get("split_id") == split_id and recorded.get("regime") == regime and recorded.get("scope_version")=="identity-safe-v2":
             with gzip.open(cache, "rt", encoding="utf-8") as handle:
                 molecules = [line.strip() for line in handle if line.strip()]
             print(
@@ -89,7 +89,7 @@ def _molecules(run_directory: Path, processed: Path, splits: Path, regime: str,
             return molecules
         print(
             f"[{INFO}] {cache.name} was built for split "
-            f"{recorded.get('split_id')!r}, not {split_id!r}; rebuilding",
+            f"{recorded.get('split_id')!r} or an older chemistry scope; rebuilding for {split_id!r}",
             flush=True,
         )
 
@@ -104,7 +104,7 @@ def _molecules(run_directory: Path, processed: Path, splits: Path, regime: str,
         handle.write("\n".join(molecules))
     meta.write_text(
         json.dumps(
-            {"regime": regime, "split_id": split_id, "n_molecules": len(molecules)},
+            {"regime": regime, "split_id": split_id, "n_molecules": len(molecules),"scope_version":"identity-safe-v2"},
             indent=2,
         ),
         encoding="utf-8",
@@ -153,6 +153,7 @@ def cmd_pretrain(args) -> int:
             print(f"[{FAIL}] {exc}")
             return 1
     print(f"[{OK}] device {describe_device(device)}", flush=True)
+    if device.type=="cuda":torch.cuda.set_device(device)
 
     provenance = _split_provenance(processed, split_directory)
     if args.all_molecules:
@@ -187,10 +188,22 @@ def cmd_pretrain(args) -> int:
         )
     else:
         provenance["molecule_scope"] = "train_only"
-        molecules = _molecules(
-            run_directory, processed, splits, args.regime,
-            provenance["split_id"], refresh=args.refresh_molecules,
-        )
+        provenance["molecule_selection_version"] = "identity-safe-v2"
+        if getattr(args,'molecule_corpus',None):
+            import gzip
+            from bindra.manuscript.artifacts import sha256
+            corpus=json.loads(Path(args.molecule_corpus).read_text())
+            if corpus.get('schema')!='bindingdb-train-only-benchmark-excluded-v1' or corpus['source_split_id']!=provenance['split_id']:
+                raise PretrainError('broad molecule corpus split/schema mismatch')
+            if corpus.get('labels_used') or any(corpus['benchmark_overlap_counts'].values()):raise PretrainError('broad pretraining exposure audit failed')
+            if sha256(corpus['molecules_file'])!=corpus['molecules_sha256']:raise PretrainError('broad corpus checksum mismatch')
+            with gzip.open(corpus['molecules_file'],'rt',encoding='utf-8') as handle:molecules=[x.strip() for x in handle if x.strip()]
+            if len(molecules)!=corpus['eligible_molecules'] or len(molecules)!=len(set(molecules)):raise PretrainError('broad molecule count/deduplication mismatch')
+            provenance.update(molecule_corpus_sha256=sha256(args.molecule_corpus),benchmark_exclusions=corpus['benchmark_exclusion_policy'],
+                corpus_type='broad BindingDB training-only, benchmark chemistry/series excluded')
+        else:
+            molecules = _molecules(run_directory, processed, splits, args.regime,
+                provenance["split_id"], refresh=args.refresh_molecules)
     if args.limit:
         molecules = molecules[: args.limit]
         print(f"[{INFO}] limited to {len(molecules):,} molecules", flush=True)
@@ -227,6 +240,7 @@ def cmd_pretrain(args) -> int:
 
     config = PretrainConfig(
         epochs=args.epochs,
+        schedule_epochs=getattr(args,'schedule_epochs',None),
         batch_size=args.batch_size,
         learning_rate=args.lr,
         weight_decay=args.weight_decay,
@@ -261,6 +275,10 @@ def cmd_pretrain(args) -> int:
         flush=True,
     )
 
+    import random
+    import numpy as np
+    random.seed(args.seed);np.random.seed(args.seed);torch.manual_seed(args.seed)
+    provenance["initialization_seed"] = args.seed
     arm = KPGTLigandArmModule(ligand)
     provenance.update(
         {
@@ -315,7 +333,12 @@ def cmd_pretrain(args) -> int:
         flush=True,
     )
     try:
-        runner.fit(train_loader, val_loader)
+        if not (args.resume and (run_directory/'complete.json').exists()):
+            runner.fit(train_loader, val_loader)
+            from bindra.manuscript.artifacts import write_json,timestamp
+            write_json(run_directory/'complete.json',{'finished_at':timestamp(),'epochs_completed':runner.epoch,
+                'eligible_molecules':len(molecules),'unsupervised_train_molecules':len(train_smiles),
+                'unsupervised_validation_molecules':len(val_smiles),'provenance':provenance})
     except PretrainError as exc:
         print(f"[{FAIL}] {exc}")
         return 1
@@ -330,6 +353,39 @@ def cmd_pretrain(args) -> int:
             f"first: {(train_loader.dropped + val_loader.dropped)[:3]}",
             flush=True,
         )
+    if args.refit_all:
+        from bindra.manuscript.artifacts import write_json,sha256,timestamp
+        selected=torch.load(run_directory/'best.pt',map_location='cpu',weights_only=False)
+        selected_epochs=int(selected['epoch'])
+        refit_cap=getattr(args,'refit_max_epochs',None)
+        if refit_cap is not None and refit_cap<1:raise PretrainError('refit epoch cap must be positive')
+        refit_epochs=min(selected_epochs,refit_cap) if refit_cap is not None else selected_epochs
+        refit_horizon=getattr(args,'refit_schedule_epochs',None)
+        if refit_horizon is not None and refit_horizon<refit_epochs:raise PretrainError('refit schedule horizon must cover its epoch cap')
+        refit_directory=run_directory/'refit-all-eligible'
+        scope={**provenance,'phase':'full eligible corpus refit','n_pretrain_train':len(molecules),'n_pretrain_val':0,
+            'selected_epochs':selected_epochs,'selection_checkpoint_sha256':sha256(run_directory/'best.pt'),
+            'selection_policy':'duration selected on training-pool-only unsupervised validation; use final last.pt'}
+        if refit_cap is not None or refit_horizon is not None:
+            scope.update(refit_epochs=refit_epochs,user_epoch_cap=refit_cap,refit_schedule_epochs=refit_horizon or refit_epochs,
+                duration_policy='validation-selected duration bounded by explicit user cap; no affinity validation/test selection')
+        if (refit_directory/'complete.json').exists() and json.loads((refit_directory/'scope.json').read_text())!=scope:
+            raise PretrainError('completed full-corpus refit scope mismatch')
+        if not (refit_directory/'complete.json').exists():
+            random.seed(args.seed);np.random.seed(args.seed);torch.manual_seed(args.seed)
+            refit_config=dataclasses.replace(config,epochs=refit_epochs,schedule_epochs=refit_horizon,patience=0)
+            refit=PretrainRunner(KPGTLigandArmModule(ligand),refit_config,device=device,run_directory=refit_directory,provenance=scope)
+            if (refit_directory/'last.pt').exists():refit.load_checkpoint(refit_directory/'last.pt')
+            if refit.epoch>refit_epochs:raise PretrainError('refit checkpoint already exceeds the requested cap; preserve it and explicitly choose an earlier checkpoint')
+            print(f"[{INFO}] full-corpus refit: {refit.epoch} completed, cap {refit_epochs}; validation selected {selected_epochs}; LR horizon {refit_horizon or refit_epochs}",flush=True)
+            full_loader=MoleculeLoader(molecules,builder,batch_size=config.batch_size,seed=config.seed,
+                featurize_workers=args.featurize_workers,prefetch_workers=args.prefetch_workers)
+            try:refit.fit(full_loader,None)
+            finally:full_loader.close()
+            write_json(refit_directory/'scope.json',scope)
+            write_json(refit_directory/'dropped_molecules.json',{'smiles':sorted(set(full_loader.dropped))})
+            write_json(refit_directory/'complete.json',{'finished_at':timestamp(),'selected_epochs':scope['selected_epochs'],'epochs_completed':refit.epoch,
+                'eligible_molecules':len(molecules),'checkpoint':'last.pt'})
     best = runner.best_metric
     print(
         f"[{OK}] done. best held-out loss {best:.4f}"
@@ -355,6 +411,10 @@ def build_parser():
     )
     parser.add_argument("--processed", default="data/processed/202610")
     parser.add_argument("--splits", default="data/splits/202610")
+    parser.add_argument('--refit-all',action='store_true',help='After unsupervised validation selects duration, refit on every eligible training molecule; use refit-all-eligible/last.pt.')
+    parser.add_argument('--refit-max-epochs',type=int,default=None,help='Bound full-corpus refitting by an explicit user epoch cap, preserving the validation-selected duration in provenance.')
+    parser.add_argument('--refit-schedule-epochs',type=int,default=None,help='Preserve the original refit LR horizon when shortening an already running refit.')
+    parser.add_argument('--molecule-corpus',help='Audited, checksum-pinned broad training-only corpus manifest; benchmark exposures must be zero.')
     parser.add_argument("--out", default="runs")
     parser.add_argument(
         "--regime", default="random_pair",
@@ -388,6 +448,8 @@ def build_parser():
              "order of magnitude above an affinity batch; measured flat from 256 "
              "to 1024, so the step is compute-bound rather than launch-bound.",
     )
+    parser.add_argument('--schedule-epochs',type=int,default=None,
+        help='Keep the original cosine learning-rate horizon when shortening a resumed run; does not increase the epoch cap.')
     parser.add_argument("--lr", type=float, default=3e-4)
     parser.add_argument("--weight-decay", type=float, default=1e-2)
     parser.add_argument("--patience", type=int, default=5)

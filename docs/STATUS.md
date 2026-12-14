@@ -1,5 +1,20 @@
 # BINDRA status ledger
 
+**Active update — October 24, 2026.** The controlled three-seed validation
+winner is pooled C-matched, now BINDRA: official Davis test MSE **0.19663**,
+CI **0.90802**. The retained attention companion is no-FiLM F, BINDRA-iBAM:
+test MSE **0.19586**, CI **0.91253**. Frozen benchmark predictions and historical
+searches remain preserved. DTA prediction is primary.
+
+[Final-model replacement studies](FINAL_MODEL_STUDIES.md) have finished computations under
+`runs/manuscript/20261023/final-model-studies/`, with a
+[new live dashboard](http://127.0.0.1:8770/). Cases, conditioning, all 18 generator
+fits, 90,000 draws and docking are complete. Superseded case records are
+archived; their scores are not new-model results. The final root's
+`research_package_review.json` and `review_progress.json` report research
+review status. Author, venue and public-release requirements remain separate.
+The dated ledger below is historical.
+
 The specification is explicit: *"Do not mark all requested functionality complete
 merely because interfaces exist. Separate implemented, smoke-tested, trained,
 benchmarked, and experimentally validated status."*
@@ -31,7 +46,7 @@ parameters)
 | `benchmarked` | Measured on locked, prespecified evaluation panels. |
 | `validated` | Confirmed by **experimental measurement**, not by another model. |
 
-Nothing below is `validated`. Nothing below is `benchmarked`: no model has ever
+Nothing in the historical ledger below is `validated`. Nothing below was `benchmarked` at that date: no model had
 been scored on the locked panels.
 
 **`BINDRA-v0` is not `trained`.** It is built and tested — 959 tests, a verified

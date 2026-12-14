@@ -1,0 +1,299 @@
+{
+  "_about": "Literature DTA benchmark numbers on the Davis and KIBA datasets, transcribed from primary sources. Collected 2026-10-12.",
+  "_scales": {
+    "davis_mse": "MSE on pKd = -log10(Kd/1e9), Kd in nM.",
+    "kiba_mse": "MSE on the KIBA score (He et al. 2017 filtered version). NOT comparable to Davis MSE.",
+    "aupr_thresholds": "Davis: pKd >= 7 binds. KIBA: KIBA score >= 12.1 binds. Both set by Ozturk et al. 2018 and reused downstream.",
+    "auroc": "No paper in this table reports AUROC on Davis/KIBA. The classification-style metric in this literature is AUPR, not AUROC. Do not substitute one for the other."
+  },
+  "_standard_split": {
+    "name": "DeepDTA setting-1 benchmark folds",
+    "definition": "Ozturk et al. 2018: dataset randomly divided into six equal parts; one part held out as the independent test set; the remaining five used for hyperparameter selection by 5-fold CV. Folds published as train_fold_setting1.txt / test_fold_setting1.txt under github.com/hkmztrk/DeepDTA/tree/master/data.",
+    "baseline_rerun_note": "DeepDTA reran KronRLS and SimBoost on these same folds: 'The same setting with the same train and test folds was used for KronRLS and Simboost for a fair comparison.' So the canonical KronRLS/SimBoost rows are DeepDTA's reruns, not the original papers' own reported numbers."
+  },
+  "models": [
+    {
+      "name": "KronRLS",
+      "year": 2015,
+      "venue": "Briefings in Bioinformatics 16(2):325-337",
+      "doi": "10.1093/bib/bbu010",
+      "davis": {"mse": 0.379, "ci": 0.871, "ci_sd": 0.0008, "rm2": 0.407, "rm2_sd": 0.005, "aupr": 0.661, "aupr_sd": 0.010},
+      "kiba": {"mse": 0.411, "ci": 0.782, "ci_sd": 0.0009, "rm2": 0.342, "rm2_sd": 0.001, "aupr": 0.635, "aupr_sd": 0.004},
+      "used_standard_splits": true,
+      "source_note": "QUOTED/RERUN: these values are from Ozturk et al. 2018 Tables 3-6, where the DeepDTA authors reran KronRLS on their own folds. The KronRLS primary paper (Pahikkala 2015) used a different nested-CV protocol over four settings; its own table values were not retrievable (PMC strips tables). Every downstream paper printing 'KronRLS 0.379 / 0.871' is quoting DeepDTA."
+    },
+    {
+      "name": "SimBoost",
+      "year": 2017,
+      "venue": "Journal of Cheminformatics 9:24",
+      "doi": "10.1186/s13321-017-0209-z",
+      "davis": {"mse": 0.282, "ci": 0.872, "ci_sd": 0.002, "rm2": 0.644, "rm2_sd": 0.006, "aupr": 0.709, "aupr_sd": 0.008},
+      "kiba": {"mse": 0.222, "ci": 0.836, "ci_sd": 0.001, "rm2": 0.629, "rm2_sd": 0.007, "aupr": 0.760, "aupr_sd": 0.003},
+      "used_standard_splits": true,
+      "source_note": "QUOTED/RERUN: from Ozturk et al. 2018 Tables 3-6 (DeepDTA's rerun on DeepDTA folds). SimBoost's own paper reports RMSE, AUC, AUPR and CI under repeated (10x) 5-fold CV with folds built so every target appears in at least two folds -- a DIFFERENT protocol, reporting RMSE not MSE. CAUTION: MGraphDTA (2022) prints SimBoost Davis rm2 = 0.655; DeepDTA's own table says 0.644. 0.644 is the primary value."
+    },
+    {
+      "name": "DeepDTA (CNN + CNN, combined -- canonical)",
+      "year": 2018,
+      "venue": "Bioinformatics 34(17):i821-i829 (ECCB 2018)",
+      "doi": "10.1093/bioinformatics/bty593",
+      "davis": {"mse": 0.261, "ci": 0.878, "ci_sd": 0.004, "rm2": 0.630, "rm2_sd": 0.017, "aupr": 0.714, "aupr_sd": 0.010},
+      "kiba": {"mse": 0.194, "ci": 0.863, "ci_sd": 0.002, "rm2": 0.673, "rm2_sd": 0.009, "aupr": 0.788, "aupr_sd": 0.004},
+      "used_standard_splits": true,
+      "source_note": "PRIMARY, authors' own run. Tables 3+5 (Davis) and 4+6 (KIBA). SDs are printed for CI, rm2 and AUPR only -- no SD is printed for MSE anywhere in the paper. These six numbers are what the whole field quotes."
+    },
+    {
+      "name": "DeepDTA (S-W proteins + PubChem-Sim compounds)",
+      "year": 2018,
+      "venue": "Bioinformatics 34(17):i821-i829",
+      "doi": "10.1093/bioinformatics/bty593",
+      "davis": {"mse": 0.608, "ci": 0.790, "ci_sd": 0.009, "rm2": null, "aupr": null},
+      "kiba": {"mse": 0.502, "ci": 0.710, "ci_sd": 0.002, "rm2": null, "aupr": null},
+      "used_standard_splits": true,
+      "source_note": "PRIMARY ablation, Tables 3/4. rm2 and AUPR were not computed for the ablations (Tables 5/6 cover only the baselines and the combined CNN-CNN model)."
+    },
+    {
+      "name": "DeepDTA (CNN proteins + PubChem-Sim compounds)",
+      "year": 2018,
+      "venue": "Bioinformatics 34(17):i821-i829",
+      "doi": "10.1093/bioinformatics/bty593",
+      "davis": {"mse": 0.419, "ci": 0.835, "ci_sd": 0.005, "rm2": null, "aupr": null},
+      "kiba": {"mse": 0.571, "ci": 0.718, "ci_sd": 0.004, "rm2": null, "aupr": null},
+      "used_standard_splits": true,
+      "source_note": "PRIMARY ablation, Tables 3/4."
+    },
+    {
+      "name": "DeepDTA (S-W proteins + CNN compounds)",
+      "year": 2018,
+      "venue": "Bioinformatics 34(17):i821-i829",
+      "doi": "10.1093/bioinformatics/bty593",
+      "davis": {"mse": 0.420, "ci": 0.886, "ci_sd": 0.008, "rm2": null, "aupr": null},
+      "kiba": {"mse": 0.204, "ci": 0.854, "ci_sd": 0.001, "rm2": null, "aupr": null},
+      "used_standard_splits": true,
+      "source_note": "PRIMARY ablation, Tables 3/4. This variant, not the combined model, holds the best Davis CI in the DeepDTA paper (0.886 vs 0.878) -- but at MSE 0.420 vs 0.261. Papers that claim to beat 'DeepDTA's Davis CI of 0.878' are comparing against the combined model only."
+    },
+    {
+      "name": "WideDTA (PS + PDM + LS + LMCS, best)",
+      "year": 2019,
+      "venue": "arXiv:1902.04166 / ISMB 2019",
+      "doi": "10.48550/arXiv.1902.04166",
+      "davis": {"mse": 0.262, "mse_sd": 0.009, "ci": 0.886, "ci_sd": 0.003, "pearson": 0.820, "pearson_sd": 0.006, "rm2": null, "aupr": null},
+      "kiba": {"mse": 0.179, "mse_sd": 0.008, "ci": 0.875, "ci_sd": 0.001, "pearson": 0.856, "pearson_sd": 0.003, "rm2": null, "aupr": null},
+      "used_standard_splits": true,
+      "source_note": "PRIMARY, Tables 2-5. WideDTA reports CI, MSE and Pearson only -- it does NOT report rm2 or AUPR. CAUTION: HCAF-DTA (2025) prints WideDTA rm2 = 0.633 (Davis) / 0.675 (KIBA); those values are not in the WideDTA paper and their provenance is unverified.",
+      "split_note": "Six equal random parts, one held out as independent test set -- same protocol as DeepDTA. The paper does not state the folds are byte-identical to DeepDTA's published files."
+    },
+    {
+      "name": "GraphDTA (GCN)",
+      "year": 2021,
+      "venue": "Bioinformatics 37(8):1140-1147 (bioRxiv 2019-2020)",
+      "doi": "10.1093/bioinformatics/btaa921",
+      "davis": {"mse": 0.254, "ci": 0.880, "rm2": null, "aupr": null},
+      "kiba": {"mse": 0.139, "ci": 0.889, "rm2": null, "aupr": null},
+      "used_standard_splits": true,
+      "source_note": "PRIMARY, Table 2 (Davis) / Table 3 (Kiba). MSE and CI only; no SDs, no rm2, no AUPR. 'We use the exact same train/test data splits from [DeepDTA, WideDTA] (i.e., 80% used for training and 20% for testing).' Its baseline rows are taken from the original publications."
+    },
+    {
+      "name": "GraphDTA (GAT)",
+      "year": 2021,
+      "venue": "Bioinformatics 37(8):1140-1147",
+      "doi": "10.1093/bioinformatics/btaa921",
+      "davis": {"mse": 0.232, "ci": 0.892, "rm2": null, "aupr": null},
+      "kiba": {"mse": 0.179, "ci": 0.866, "rm2": null, "aupr": null},
+      "used_standard_splits": true,
+      "source_note": "PRIMARY, Tables 2/3. The only GraphDTA variant that fails to beat WideDTA on KIBA (ties MSE 0.179, lower CI)."
+    },
+    {
+      "name": "GraphDTA (GIN)",
+      "year": 2021,
+      "venue": "Bioinformatics 37(8):1140-1147",
+      "doi": "10.1093/bioinformatics/btaa921",
+      "davis": {"mse": 0.229, "ci": 0.893, "rm2": null, "aupr": null},
+      "kiba": {"mse": 0.147, "ci": 0.882, "rm2": null, "aupr": null},
+      "used_standard_splits": true,
+      "source_note": "PRIMARY, Tables 2/3. Best Davis MSE and CI of the four variants. Downstream papers that cite a single 'GraphDTA' row usually mean GIN on Davis (0.229/0.893) but GCN or GAT_GCN on KIBA (0.139) -- i.e. they silently take the best variant per dataset. Also note downstream tables often attach SDs to GraphDTA (e.g. 0.229(0.005), 0.893(0.002), rm2 0.685(0.016)) that the GraphDTA paper itself does not print; those come from reruns, not the primary."
+    },
+    {
+      "name": "GraphDTA (GAT_GCN)",
+      "year": 2021,
+      "venue": "Bioinformatics 37(8):1140-1147",
+      "doi": "10.1093/bioinformatics/btaa921",
+      "davis": {"mse": 0.245, "ci": 0.881, "rm2": null, "aupr": null},
+      "kiba": {"mse": 0.139, "ci": 0.891, "rm2": null, "aupr": null},
+      "used_standard_splits": true,
+      "source_note": "PRIMARY, Tables 2/3. Best KIBA CI of the four variants; ties GCN on KIBA MSE at 0.139."
+    },
+    {
+      "name": "MT-DTI (Molecule Transformer DTI)",
+      "year": 2019,
+      "venue": "arXiv:1908.06760 / MLHC 2019",
+      "doi": "10.48550/arXiv.1908.06760",
+      "davis": {"mse": 0.245, "ci": 0.887, "ci_sd": 0.003, "rm2": 0.665, "rm2_sd": 0.014, "aupr": 0.730, "aupr_sd": 0.014},
+      "kiba": {"mse": 0.152, "ci": 0.882, "ci_sd": 0.001, "rm2": 0.738, "rm2_sd": 0.006, "aupr": 0.837, "aupr_sd": 0.003},
+      "used_standard_splits": true,
+      "source_note": "PRIMARY, Table 2. No SD printed for MSE. Ablation 'MT-DTI w/o fine-tuning': Davis 0.268 / 0.875(0.001) / 0.633(0.013) / 0.700(0.011); KIBA 0.220 / 0.844(0.001) / 0.584(0.002) / 0.789(0.004). Holds the best AUPR on both datasets among the 2018-2020 cohort (0.730 Davis, 0.837 KIBA). States explicitly that the 5-fold CV sets and held-out test fold were taken from the public DeepDTA repository."
+    },
+    {
+      "name": "DeepCDA",
+      "year": 2020,
+      "venue": "Bioinformatics 36(17):4633-4642",
+      "doi": "10.1093/bioinformatics/btaa544",
+      "davis": {"mse": 0.248, "ci": 0.891, "ci_sd": 0.003, "rm2": 0.649, "rm2_sd": 0.009, "aupr": 0.739, "aupr_sd": 0.006},
+      "kiba": {"mse": 0.176, "ci": 0.889, "ci_sd": 0.002, "rm2": 0.682, "rm2_sd": 0.008, "aupr": 0.812, "aupr_sd": 0.005},
+      "used_standard_splits": true,
+      "source_note": "PRIMARY, Table 3 (Davis) / Table 2 (KIBA). No SD printed for MSE. Ablations: 'DeepCDA (only LSTM)' Davis 0.287 / 0.864(0.002) / 0.62(0.021) / 0.71(0.023), KIBA 0.214 / 0.852(0.012) / 0.633(0.024) / 0.781(0.017); 'DeepCDA w/o attention' Davis 0.261 / 0.883(0.009) / 0.63(0.017) / 0.70(0.009), KIBA 0.189 / 0.877(0.017) / 0.678(0.009) / 0.803(0.007). KronRLS/SimBoost/DeepDTA rows in those tables are quoted from DeepDTA. Also evaluated on BindingDB with a domain-adaptation step.",
+      "split_note": "Six equal parts, one as test, 5-fold CV on the rest, 'following He et al. (2017) and Ozturk et al. (2018)'. Says all methods use a similar test/training set; does not explicitly confirm byte-identical DeepDTA fold files. Uses the He et al. filtered KIBA."
+    },
+    {
+      "name": "AttentionDTA",
+      "year": 2019,
+      "venue": "IEEE BIBM 2019, pp. 64-69 (journal extension: IEEE/ACM TCBB 20(2):852-863, 2023)",
+      "doi": "10.1109/BIBM47256.2019.8983125",
+      "davis": {"mse": null, "ci": null, "rm2": null, "aupr": null},
+      "kiba": {"mse": null, "ci": null, "rm2": null, "aupr": null},
+      "used_standard_splits": true,
+      "source_note": "NOT RECORDED -- primary source is paywalled. Semantic Scholar reports openAccessPdf status CLOSED for the TCBB version (DOI 10.1109/TCBB.2022.3170365), and the BIBM 2019 proceedings PDF is behind IEEE Xplore. The abstract states only that it beats DeepDTA on MSE, CI, rm2 and AUPR on Davis and KIBA, with no figures given. Secondary sources circulate Davis CI 0.885 / MSE 0.241 and KIBA CI 0.861 / MSE 0.174 attributed to AttentionDTA via the ImageDTA paper (ACS Omega 2024, 10.1021/acsomega.4c02308); those are UNVERIFIED against the primary and are deliberately not entered as data. Separately, a 2026 preprint reports AttentionDTA holding the best Davis AUPR (0.776) in its comparison set. Note there are TWO AttentionDTA papers and downstream tables rarely say which they quote.",
+      "split_note": "The abstract says the two established benchmark datasets Davis and KIBA; the split protocol could not be read from an accessible copy, so 'used_standard_splits' here is an assumption from the paper's self-description as a DeepDTA comparison, not a verified fact."
+    },
+    {
+      "name": "GANsDTA",
+      "year": 2020,
+      "venue": "Frontiers in Genetics 10:1243",
+      "doi": "10.3389/fgene.2019.01243",
+      "davis": {"mse": 0.276, "ci": 0.881, "rm2": 0.653, "aupr": 0.691},
+      "kiba": {"mse": 0.224, "ci": 0.866, "rm2": 0.675, "aupr": 0.753},
+      "used_standard_splits": true,
+      "source_note": "PRIMARY, Tables 2-5. No SDs printed. Semi-supervised GAN: also trains the feature extractors on unlabeled data, so its training set is strictly larger than DeepDTA's even on the same labeled folds. 'For these two datasets, we used the same setting as DeepDTA, that is, 80% of data were split as training samples and 20% as testing samples.' Uses DeepDTA's AUPR thresholds (pKd 7, KIBA 12.1) explicitly. Does not beat DeepDTA on Davis."
+    },
+    {
+      "name": "DeepGS",
+      "year": 2020,
+      "venue": "ECAI 2020 / arXiv:2003.13902",
+      "doi": "10.48550/arXiv.2003.13902",
+      "davis": {"mse": 0.252, "ci": 0.882, "rm2": 0.686, "aupr": 0.763},
+      "kiba": {"mse": 0.193, "ci": 0.860, "rm2": 0.684, "aupr": 0.801},
+      "used_standard_splits": true,
+      "source_note": "PRIMARY, Tables 2/3. No SDs printed. Its KronRLS/SimBoost/DeepDTA rows are explicitly 'taken from DeepDTA [23]'. Its DeepCPI baseline rows (Davis 0.293 / 0.867 / 0.607 / 0.705; KIBA 0.211 / 0.852 / 0.657 / 0.782) are the DeepGS authors' own runs. Note DeepGS's KIBA CI (0.860) is BELOW DeepDTA's 0.863 despite a marginally better MSE.",
+      "split_note": "Randomly split into 6 equal subsets, 5 for training and 1 for testing. Same protocol as DeepDTA; fold identity not asserted."
+    },
+    {
+      "name": "DGraphDTA",
+      "year": 2020,
+      "venue": "RSC Advances 10:20701-20712",
+      "doi": "10.1039/d0ra02297g",
+      "davis": {"mse": 0.202, "ci": 0.904, "rm2": 0.700, "pearson": 0.867, "aupr": null},
+      "kiba": {"mse": 0.126, "ci": 0.904, "rm2": 0.786, "pearson": 0.903, "aupr": null},
+      "used_standard_splits": true,
+      "source_note": "PRIMARY. Uses the DeepDTA benchmark explicitly: 'In the benchmark, each dataset is divided to six parts, one for testing and the other five for cross training and validation.' Reports CI, MSE, Pearson and rm2; no AUPR. Hyperparameters chosen by 5-fold CV, then all 5 folds used to train for the test-set figure. Protein graphs from Pconsc4-predicted contact maps (reported 98.4% agreement with crystal contact maps at 8 A on 35 PDB-matched KIBA proteins). CAVEAT: 'only one large protein and its related entries were removed from the KIBA dataset' for memory, so its KIBA set is marginally smaller than canonical."
+    },
+    {
+      "name": "SAG-DTA (global pooling)",
+      "year": 2021,
+      "venue": "International Journal of Molecular Sciences 22(16):8993",
+      "doi": "10.3390/ijms22168993",
+      "davis": {"mse": 0.209, "ci": 0.903, "rm2": null, "aupr": null},
+      "kiba": {"mse": 0.130, "ci": 0.892, "rm2": null, "aupr": null},
+      "used_standard_splits": true,
+      "source_note": "PRIMARY, read from the results prose. MSE and CI only. Hierarchical-pooling variant on KIBA: MSE 0.131 / CI 0.893 (stated in prose); its Davis values sit in a table not reachable in the PMC text extraction. Hyperparameters derived from GraphDTA, and 'the same benchmark test sets were used' as the compared methods. KIBA was run with the Davis hyperparameters unchanged."
+    },
+    {
+      "name": "MGraphDTA",
+      "year": 2022,
+      "venue": "Chemical Science 13:816-833",
+      "doi": "10.1039/d1sc05180f",
+      "davis": {"mse": 0.207, "mse_sd": 0.001, "ci": 0.900, "ci_sd": 0.004, "rm2": 0.710, "rm2_sd": 0.005, "aupr": null},
+      "kiba": {"mse": 0.128, "mse_sd": 0.001, "ci": 0.902, "ci_sd": 0.001, "rm2": 0.801, "rm2_sd": 0.001, "aupr": null},
+      "used_standard_splits": true,
+      "source_note": "PRIMARY, Table 3. Three runs with different seeds, mean (SD). 'For Davis and KIBA datasets, we used the same training and test set as DeepAffinity and GraphDTA for a fair comparison.' Its table footnotes every baseline row's origin (DeepDTA / WideDTA / GraphDTA / DeepAffinity), which is unusually good practice. No AUPR. Also reports Metz and a filtered-Davis RMSE comparison."
+    },
+    {
+      "name": "RF (ECFP + PSC) as run by the MGraphDTA authors",
+      "year": 2022,
+      "venue": "Chemical Science 13:816-833",
+      "doi": "10.1039/d1sc05180f",
+      "davis": {"mse": 0.359, "mse_sd": 0.003, "ci": 0.854, "ci_sd": 0.002, "rm2": 0.549, "rm2_sd": 0.005, "aupr": null},
+      "kiba": {"mse": 0.245, "mse_sd": 0.001, "ci": 0.837, "ci_sd": 0.000, "rm2": 0.581, "rm2_sd": 0.000, "aupr": null},
+      "used_standard_splits": true,
+      "source_note": "PRIMARY for this row -- implemented and run by the MGraphDTA authors with sklearn on the standard splits. Included as a classical proteochemometric reference point, not as a published model."
+    },
+    {
+      "name": "SVM (ECFP + PSC) as run by the MGraphDTA authors",
+      "year": 2022,
+      "venue": "Chemical Science 13:816-833",
+      "doi": "10.1039/d1sc05180f",
+      "davis": {"mse": 0.383, "mse_sd": 0.002, "ci": 0.857, "ci_sd": 0.001, "rm2": 0.513, "rm2_sd": 0.003, "aupr": null},
+      "kiba": {"mse": 0.308, "mse_sd": 0.003, "ci": 0.799, "ci_sd": 0.001, "rm2": 0.513, "rm2_sd": 0.004, "aupr": null},
+      "used_standard_splits": true,
+      "source_note": "PRIMARY for this row -- MGraphDTA authors' own sklearn run on the standard splits."
+    },
+    {
+      "name": "FNN (ECFP + PSC) as run by the MGraphDTA authors",
+      "year": 2022,
+      "venue": "Chemical Science 13:816-833",
+      "doi": "10.1039/d1sc05180f",
+      "davis": {"mse": 0.244, "mse_sd": 0.009, "ci": 0.893, "ci_sd": 0.003, "rm2": 0.685, "rm2_sd": 0.015, "aupr": null},
+      "kiba": {"mse": 0.216, "mse_sd": 0.010, "ci": 0.818, "ci_sd": 0.005, "rm2": 0.659, "rm2_sd": 0.015, "aupr": null},
+      "used_standard_splits": true,
+      "source_note": "PRIMARY for this row -- MGraphDTA authors' own PyTorch run on the standard splits. The most important baseline in this whole table: a plain feed-forward net on ECFP fingerprints plus protein sequence composition matches GraphDTA-GIN on Davis (0.244/0.893 vs 0.229/0.893) and beats DeepDTA, DeepCDA, MT-DTI, WideDTA and GANsDTA on Davis MSE. It collapses on KIBA (0.216 vs GIN's 0.147). Any claim that a new architecture is needed for Davis has to clear this bar first."
+    },
+    {
+      "name": "ELECTRA-DTA",
+      "year": 2022,
+      "venue": "Journal of Cheminformatics 14:14",
+      "doi": "10.1186/s13321-022-00591-x",
+      "davis": {"mse": 0.238, "ci": null, "rm2": null, "aupr": null},
+      "kiba": {"mse": null, "ci": null, "rm2": null, "aupr": null},
+      "used_standard_splits": true,
+      "source_note": "PARTIAL. Only the ORIGINAL-Davis MSE (0.238) could be read from the results prose; the numeric tables are gated at Springer and stripped from the PMC text. The paper separately reports a REFINED KIBA variant at CI 0.892, MSE 0.143, Pearson R 0.892, rm2 0.780, AUPR 0.805. 'Refined' means duplicate representations were removed (distinct proteins/drugs that encoded identically in the original data), so those are NOT standard-KIBA numbers and must not share a column with the rows above. Its baseline rows are 'taken directly from their original publications'. Also reports BindingDB.",
+      "split_note": "Standard six-part / 5-fold CV protocol 'similar to that used for DeepDTA, DeepCDA and SimBoost'. Additionally runs cold-drug, cold-target and blinding splits with single-linkage clustering at threshold 0.3 and 7:1:2 ratios -- separate, much harder settings in which all methods degrade sharply and rm2 collapses for everyone."
+    },
+    {
+      "name": "GraphATT-DTA",
+      "year": 2023,
+      "venue": "Biomedicines 11(1):67",
+      "doi": "10.3390/biomedicines11010067",
+      "davis": {"mse": 0.204, "ci": 0.904, "rm2": null, "aupr": null},
+      "kiba": {"mse": null, "ci": null, "rm2": null, "aupr": null},
+      "used_standard_splits": true,
+      "source_note": "PRIMARY. DAVIS ONLY -- the paper does NOT evaluate on KIBA. Its second dataset is BindingDB as an external test (MSE 1.582, CI 0.651), which is a much harder out-of-distribution setting. Ten repeated train/test runs. Its GIN-embedding ablation on Davis is MSE 0.213 / CI below MPNN's 0.899; the headline figure is 0.204 / 0.904. 'We use the same training and testing scheme as GraphDTA.' Early stopping was applied on the Davis TEST set, which the paper states openly -- a mild protocol leak worth noting."
+    },
+    {
+      "name": "NHGNN-DTA",
+      "year": 2023,
+      "venue": "Bioinformatics 39(6):btad355",
+      "doi": "10.1093/bioinformatics/btad355",
+      "davis": {"mse": 0.196, "mse_sd": 0.004, "ci": 0.914, "ci_sd": 0.002, "rm2": 0.744, "rm2_sd": 0.003, "aupr": null},
+      "kiba": {"mse": 0.124, "mse_sd": 0.002, "ci": 0.907, "ci_sd": 0.001, "rm2": 0.807, "rm2_sd": 0.002, "aupr": null},
+      "used_standard_splits": false,
+      "source_note": "PRIMARY, Tables 1/2. Five seeds, mean (SD). NOT on the DeepDTA folds -- see split_note. Its own comparison table mixes its 8:1:1 results against quoted single-value rows for MT-DTI (0.245/0.887/0.665) and GEFA (0.228/0.893) that were produced on DeepDTA's folds, so that table is internally non-comparable. It also quotes FusionDTA (Davis 0.208(0.002)/0.913(0.001)/0.743(0.002); KIBA 0.130(0.002)/0.906(0.001)/0.793(0.002)), rzMLP and EnsembleDLM -- all second-hand. No AUPR.",
+      "split_note": "FLAGGED: 8:1:1 train/val/test RANDOM split generated with the TDC library, not the published DeepDTA setting-1 folds. Davis 24044/3006/3006, KIBA 94467/11808/11808. The paper also reports cold-drug, cold-target and cold-both settings, where it argues random splits give overly optimistic results -- a point that applies to its own headline row too."
+    },
+    {
+      "name": "HCAF-DTA",
+      "year": 2025,
+      "venue": "arXiv:2504.02014 (preprint, not peer reviewed)",
+      "doi": "10.48550/arXiv.2504.02014",
+      "davis": {"mse": 0.198, "mse_sd": 0.002, "ci": 0.908, "ci_sd": 0.001, "rm2": 0.728, "rm2_sd": 0.004, "aupr": null},
+      "kiba": {"mse": 0.122, "mse_sd": 0.002, "ci": 0.907, "ci_sd": 0.003, "rm2": 0.802, "rm2_sd": 0.003, "aupr": null},
+      "used_standard_splits": true,
+      "source_note": "PRIMARY (preprint), Table 3, five random seeds. CAVEAT ON ROW ASSIGNMENT: the PDF's Table 3 extracts with a dropped row label -- 'DGraphDTA' sits alone on an empty line and two unlabelled rows follow the 'HCAF-DTA' label. The KIBA triple recorded here (0.122 / 0.907 / 0.802) IS independently confirmed in the body text ('the best results on the KIBA dataset were 0.122, 0.907, and 0.802'); the Davis triple is read off that same row and is probable, not certain. Its ablation table gives KIBA 0.121(0.002)/0.908(0.003)/0.805(0.003) for the full model, which does not match its Table 3 KIBA row exactly -- another reason to treat this entry as provisional. Baseline rows for DeepDTA/WideDTA/GraphDTA/DGraphDTA/WGNN-DTA/GSAML-DTA are quoted from those papers.",
+      "split_note": "'The dataset splitting method for Davis and KIBA followed the approach used in GraphDTA', i.e. the DeepDTA setting-1 folds. Cold-start experiments use separate 8:2 splits on Davis."
+    },
+    {
+      "name": "Structure-free LLM DTA (ChemBERTa + ESM2 + Residual Inception; called HMM-DTA in its conclusion)",
+      "year": 2025,
+      "venue": "Journal of Cheminformatics 17 (2025)",
+      "doi": "10.1186/s13321-025-01146-6",
+      "davis": {"mse": 0.182, "mse_ci95": [0.1757, 0.1887], "ci": 0.915, "ci_ci95": [0.898, 0.931], "rm2": null, "aupr": null},
+      "kiba": {"mse": 0.135, "mse_ci95": [0.1326, 0.1375], "ci": 0.902, "ci_ci95": [0.8860, 0.9185], "rm2": null, "aupr": null},
+      "used_standard_splits": false,
+      "source_note": "PRIMARY. Lowest Davis MSE in this table, but see split_note before using it as SOTA. MSE and CI only -- no rm2, no AUPR. The 95% intervals are the paper's own, computed 'assuming independent, normally distributed residuals' -- a strong assumption on affinity data clustered by protein, and one that will understate the true interval. Also reports BindingDB Kd: CI 0.888 / MSE 0.467. Useful negative results are documented: freezing the pretrained encoders raised validation MSE 15-20%, and token-level cross-attention drove Davis CI below 0.85 by memorising training pairs.",
+      "split_note": "FLAGGED: 'All experiments use random splitting (seed=0) with five-fold cross-validation.' This is the authors' own random resplit, NOT the published DeepDTA setting-1 test fold. Its numbers are therefore not strictly comparable with the DeepDTA-fold rows above, and the gap to NHGNN-DTA/HCAF-DTA cannot be read as a ranking."
+    }
+  ],
+  "_not_recorded": {
+    "MAPGraphDTA": "PLOS ONE 2025, 10.1371/journal.pone.0315718. Table 3 ('Model performance on the datasets of Davis and Kiba') is published as an IMAGE; no cell values are in the page text. The paper reports only relative deltas in prose (vs GraphDTA: Davis MSE -11.4%, KIBA MSE -11.5%, CI +1.0%/+1.7%). Split: six random segments, five train / one test. No absolute numbers recorded.",
+    "FusionDTA / GEFA / DeepGLSTM / WGNN-DTA / GSAML-DTA / rzMLP / EnsembleDLM / DeepAffinity": "Values for these circulate in the tables of NHGNN-DTA, HCAF-DTA and MGraphDTA but were not read from their own primary sources in this pass. They are intentionally left out rather than entered as second-hand numbers.",
+    "SimBoostQuant / Metz dataset": "Out of scope for Davis/KIBA comparison."
+  }
+}

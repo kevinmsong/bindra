@@ -63,6 +63,8 @@ follows.
 from __future__ import annotations
 
 from dataclasses import dataclass
+from typing import Mapping
+import math
 
 import torch
 
@@ -102,6 +104,7 @@ class RankingLossConfig:
     include_censored: bool = True
     #: Restrict to rows the curation layer marked rankable.
     ranking_eligible_only: bool = True
+    endpoint_margins: Mapping[str, float] | None = None
 
     def __post_init__(self) -> None:
         if self.weight < 0:
@@ -117,6 +120,8 @@ class RankingLossConfig:
             )
         if self.max_pairs < 1:
             raise RankingLossError(f"max_pairs must be >= 1, got {self.max_pairs}")
+        if self.endpoint_margins is not None and (set(self.endpoint_margins)!={"Kd","Ki","IC50"} or any(v<=0 or not math.isfinite(v) for v in self.endpoint_margins.values())):
+            raise RankingLossError("endpoint_margins requires positive finite Kd, Ki, IC50 values")
 
     def to_dict(self) -> dict[str, object]:
         return {
@@ -126,11 +131,9 @@ class RankingLossConfig:
             "max_pairs": self.max_pairs,
             "include_censored": self.include_censored,
             "ranking_eligible_only": self.ranking_eligible_only,
-            "margin_source": (
-                "override"
-                if self.margin_override is not None
-                else "per-endpoint replicate noise floor x margin_scale"
-            ),
+            "endpoint_margins": dict(self.endpoint_margins) if self.endpoint_margins is not None else None,
+            "margin_source": "explicit training-only endpoint margins" if self.endpoint_margins is not None else (
+                "override" if self.margin_override is not None else "per-endpoint replicate noise floor x margin_scale"),
             "spec_clause": _SPEC_CLAUSE,
         }
 
@@ -164,6 +167,8 @@ class RankingLossOutput:
 def margin_per_endpoint(config: RankingLossConfig) -> dict[str, float]:
     """The margin each endpoint will use, named so a report can state it."""
     from bindra.training.losses.affinity import noise_floor_table
+    if config.endpoint_margins is not None:
+        return dict(config.endpoint_margins)
 
     if config.margin_override is not None:
         return {name: config.margin_override for name in noise_floor_table()}

@@ -116,6 +116,9 @@ class PretrainConfig:
     """Schedule and objective weights for the knowledge-denoising run."""
 
     epochs: int = 30
+    #: Keep the original learning-rate horizon when shortening a running job.
+    #: None uses epochs; this is distinct from the stopping cap.
+    schedule_epochs: int | None = None
     batch_size: int = 512
     learning_rate: float = 3e-4
     weight_decay: float = 0.01
@@ -146,6 +149,8 @@ class PretrainConfig:
     verbose: bool = False
 
     def __post_init__(self) -> None:
+        if self.epochs<1 or (self.schedule_epochs is not None and self.schedule_epochs<self.epochs):
+            raise ValueError('epochs must be positive and schedule_epochs must cover the stopping cap')
         if not 0.0 < self.val_fraction < 0.5:
             raise ValueError(
                 f"val_fraction must be in (0, 0.5), got {self.val_fraction}"
@@ -171,6 +176,7 @@ class PretrainConfig:
     def to_dict(self) -> dict[str, object]:
         return {
             "epochs": self.epochs,
+            "schedule_epochs":self.schedule_epochs,
             "batch_size": self.batch_size,
             "learning_rate": self.learning_rate,
             "weight_decay": self.weight_decay,
@@ -251,15 +257,18 @@ def train_only_molecules(
     processed = Path(processed)
     splits = Path(splits)
 
-    frames = [
-        pd.read_parquet(path, columns=["observation_id", "ligand_ref"])
-        for path in sorted((processed / "observations").glob("*.parquet"))
-    ]
+    import pyarrow.parquet as pq
+    frames=[]
+    for path in sorted((processed/"observations").glob("*.parquet")):
+        available=pq.read_schema(path).names
+        columns=["observation_id","ligand_ref"]+[c for c in ("identity_key","leakage_key") if c in available]
+        frames.append(pd.read_parquet(path,columns=columns))
     observations = pd.concat(frames)
     observations["observation_id"] = observations["observation_id"].astype(str)
 
     ids_dir = splits / regime / "ids"
     per_partition: dict[str, set[str]] = {}
+    held_chemistry={c:set() for c in ("identity_key","leakage_key") if c in observations.columns}
     # `quarantine` belongs in this list and was missing from it. It holds the
     # observations reserved out of every partition so the locked benchmark
     # panels can be scored -- 337,191 of them, covering 192,871 molecules.
@@ -275,22 +284,26 @@ def train_only_molecules(
             wanted = {line.strip() for line in handle if line.strip()}
         rows = observations[observations["observation_id"].isin(wanted)]
         per_partition[name] = set(rows["ligand_ref"].astype(str))
+        if name!="train":
+            for column in held_chemistry:held_chemistry[column].update(rows[column].dropna())
 
     held_out: set[str] = set()
     for name, refs in per_partition.items():
         if name != "train":
             held_out |= refs
     safe = per_partition.get("train", set()) - held_out
+    for column,keys in held_chemistry.items():
+        safe-=set(observations.loc[observations[column].isin(keys),"ligand_ref"].astype(str))
 
     ligands = [
         pd.read_parquet(path, columns=["ligand_ref", "standardized_smiles", "status"])
         for path in sorted((processed / "ligands").glob("*.parquet"))
     ]
     table = pd.concat(ligands)
-    table = table[
-        (table["status"] == "OK") & (table["ligand_ref"].astype(str).isin(safe))
-    ]
-    return sorted({s for s in table["standardized_smiles"] if isinstance(s, str)})
+    table=table[table["status"]=="OK"]
+    held_smiles=set(table.loc[table.ligand_ref.astype(str).isin(held_out),"standardized_smiles"].dropna())
+    table=table[table.ligand_ref.astype(str).isin(safe)]
+    return sorted({s for s in table["standardized_smiles"] if isinstance(s,str)}-held_smiles)
 
 
 def sample_mask(batch_size: int, config: PretrainConfig, generator=None) -> torch.Tensor:
@@ -676,18 +689,24 @@ class PretrainRunner:
         if self.run_directory:
             self.run_directory.mkdir(parents=True, exist_ok=True)
         self.provenance = dict(provenance or {})
+        from bindra.manuscript.speed import configure_acceleration
+        self.acceleration=configure_acceleration(self.run_directory,self.device)
 
         self.frozen = prepare_for_pretraining(self.predictor)
         self.optimizer = torch.optim.AdamW(
             [p for p in self.predictor.parameters() if p.requires_grad],
             lr=self.config.learning_rate,
             weight_decay=self.config.weight_decay,
+            fused=bool(self.acceleration.get('fused_adam')) if self.device.type=='cuda' else False,
         )
         self.scheduler = None
         self.epoch = 0
         self.global_step = 0
         self.best_metric: float | None = None
         self.history: list[dict] = []
+        from bindra.manuscript.live import TrainingProgress
+        self.progress=TrainingProgress(self.run_directory/'progress.json',stage='ligand_pretraining',unit='molecules',
+            epochs=self.config.epochs) if self.run_directory else None
 
     @property
     def n_trainable(self) -> int:
@@ -751,9 +770,11 @@ class PretrainRunner:
         norm = torch.zeros(())
         started = time.perf_counter()
         use_amp = self.device.type == "cuda" and self.config.amp_dtype != "float32"
+        if self.progress:self.progress.update(force=True,phase='training' if train else 'unsupervised validation',
+            epoch=self.epoch+1,completed=0,total=len(loader.smiles),batches_completed=0,batches_total=len(loader))
 
         for batch in loader:
-            batch = batch.to(self.device)
+            batch = batch.to(self.device,non_blocking=True,validate=False)
             # Validation masks are keyed to the batch's position in the epoch,
             # not to global_step, so the held-out number is comparable across
             # epochs. Keyed to the step, an epoch that happened to mask easier
@@ -781,6 +802,7 @@ class PretrainRunner:
             totals["md"] += float(loss.descriptors.detach())
             totals["acc"] += loss.fingerprint_accuracy
             totals["base"] += loss.fingerprint_baseline
+            if self.progress:self.progress.update(completed=molecules,batches_completed=batches,objective_loss=totals['loss']/batches)
             if train and self.config.verbose and batches % self.config.log_every == 0:
                 rate = molecules / max(1e-9, time.perf_counter() - started)
                 print(
@@ -824,10 +846,10 @@ class PretrainRunner:
     ) -> list[dict]:
         from bindra.training.engine import cosine_schedule_with_warmup
 
-        total_steps = max(1, len(train_loader)) * self.config.epochs
+        total_steps = max(1, len(train_loader)) * (self.config.schedule_epochs or self.config.epochs)
         warmup = int(total_steps * self.config.warmup_fraction)
         # Rebuilt and fast-forwarded rather than restored blind, so a resumed
-        # run continues the same curve even if the schedule length changed.
+        # run retains its original curve when schedule_epochs preserves its horizon.
         self.scheduler = cosine_schedule_with_warmup(self.optimizer, total_steps, warmup)
         # torch warns that the scheduler stepped before the optimizer did. That
         # warning is about losing the schedule's first value, and it does not
@@ -845,6 +867,12 @@ class PretrainRunner:
                 self.scheduler.step()
 
         stale = 0
+        if self.best_metric is not None:
+            selected_split="val" if val_loader is not None else "train"
+            for report in reversed(self.history):
+                if report["split"]!=selected_split:continue
+                if report["loss"]<=self.best_metric:break
+                stale+=1
         while self.epoch < self.config.epochs:
             train_report = self._run_epoch(train_loader, train=True)
             print(f"  {train_report.summary()}", flush=True)
@@ -875,11 +903,13 @@ class PretrainRunner:
                     flush=True,
                 )
                 break
+        if self.progress:self.progress.update(force=True,phase='complete',epoch=self.epoch)
         return self.history
 
     # -- checkpoints -------------------------------------------------------
 
     def state_dict(self) -> dict:
+        from bindra.manuscript.speed import compilation_status
         return {
             # Marks this as *our* pre-training output rather than the published
             # base.pth. The loader checks this instead of inspecting a filename.
@@ -893,12 +923,15 @@ class PretrainRunner:
             "provenance": self.provenance,
             "frozen_parameters": self.frozen,
             "optimizer": self.optimizer.state_dict(),
+            "acceleration":self.acceleration,
+            "compiler_status":compilation_status(),
             "scheduler": None if self.scheduler is None else self.scheduler.state_dict(),
             "epoch": self.epoch,
             "global_step": self.global_step,
             "best_metric": self.best_metric,
             "history": self.history,
             "torch_rng": torch.get_rng_state(),
+            "cuda_rng": torch.cuda.get_rng_state(self.device) if self.device.type == "cuda" else None,
         }
 
     def save_checkpoint(self, name: str = "last.pt", *, attempts: int = 6) -> Path | None:
@@ -954,6 +987,8 @@ class PretrainRunner:
         # policy freezes three parameters this objective must train.
         self.frozen = prepare_for_pretraining(self.predictor)
         self.optimizer.load_state_dict(payload["optimizer"])
+        from bindra.manuscript.speed import restore_optimizer_backend
+        restore_optimizer_backend(self.optimizer,self.acceleration,self.device)
         if payload.get("scheduler") is not None:
             if self.scheduler is None:
                 from bindra.training.engine import cosine_schedule_with_warmup
@@ -966,6 +1001,8 @@ class PretrainRunner:
         self.history = list(payload.get("history", []))
         if payload.get("torch_rng") is not None:
             torch.set_rng_state(payload["torch_rng"].cpu().to(torch.uint8))
+        if self.device.type == "cuda" and payload.get("cuda_rng") is not None:
+            torch.cuda.set_rng_state(payload["cuda_rng"].cpu().to(torch.uint8),self.device)
 
     def _write_history(self) -> None:
         if self.run_directory is None:

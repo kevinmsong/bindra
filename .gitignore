@@ -10,7 +10,6 @@ __pycache__/
 .venv/
 tools/docking/python_packages/
 tools/docking/*.exe
-tools/structure/python_packages/
 envs/*/.venv/
 
 # Data, caches and model weights are large and/or licensed; they are
@@ -80,6 +79,9 @@ prospective/**/*unblind*
 .DS_Store
 Thumbs.db
 desktop.ini
+tools/docking/python_packages/
+tools/docking/*.exe
+tools/structure/python_packages/
 runs/
 
 # Submission manuscripts and compiled PDFs stay in the local authoring package.

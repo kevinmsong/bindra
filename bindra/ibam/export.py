@@ -174,7 +174,6 @@ class IBAMExport:
     atom_index_maps: Mapping[str, tuple[int, ...]] = field(default_factory=dict)
     residue_atom_is_derived: bool = True
     disclaimer: str = DISCLAIMER
-    ensemble_std: np.ndarray | None = None
     #: [T, L] ligand->protein attention, the other direction of the fusion.
     #: Its rows sum to 1 over **residues**, so summing it over ligand tokens is
     #: a per-residue quantity that actually varies. ``per_residue`` cannot be:
@@ -282,7 +281,6 @@ class IBAMExport:
             num_layers=self.num_layers,
             num_heads=self.num_heads,
             atom_index_maps=self.atom_index_maps,
-            ensemble_std=None if self.ensemble_std is None else self.ensemble_std[selected],
         )
 
     def metadata(self) -> dict[str, object]:
@@ -307,7 +305,6 @@ class IBAMExport:
             "token_to_atom": [list(atoms) for atoms in self.token_to_atom],
             "token_to_bond": list(self.token_to_bond),
             "atom_index_maps": {k: list(v) for k, v in self.atom_index_maps.items()},
-            "has_ensemble_variability": self.ensemble_std is not None,
             "has_ligand_to_protein": self.token_residue is not None,
             "residue_scores_are_informative": self.residue_scores_are_informative,
             "residue_score_source": (
@@ -336,8 +333,6 @@ class IBAMExport:
             "nonphysical_mass": self.nonphysical_mass,
             "attention_by_layer_head": self.attention_by_layer_head,
         }
-        if self.ensemble_std is not None:
-            arrays["ensemble_std"] = self.ensemble_std
         if self.token_residue is not None:
             arrays["token_residue"] = self.token_residue
         if self.residue_salience is not None:
@@ -412,7 +407,6 @@ def export_ibam(
     policy: AggregationPolicy = DEFAULT_POLICY,
     model_checkpoint: str = "untrained",
     protein_encoder: str = "unknown",
-    ensemble_attention: Sequence[torch.Tensor] | None = None,
 ) -> IBAMExport:
     """Build an export for one pair out of a fused batch.
 
@@ -486,13 +480,6 @@ def export_ibam(
         )
         residue_salience = token_residue.sum(dim=0)
 
-    ensemble_std = None
-    if ensemble_attention is not None and len(ensemble_attention) > 1:
-        members = torch.stack(
-            [member.detach().to(residue_token.dtype) for member in ensemble_attention]
-        )
-        ensemble_std = members.std(dim=0).sum(dim=-1).cpu().numpy()
-
     def array(tensor: torch.Tensor) -> np.ndarray:
         return tensor.detach().cpu().numpy()
 
@@ -517,7 +504,6 @@ def export_ibam(
         num_layers=int(stacked.shape[0]),
         num_heads=int(stacked.shape[1]),
         atom_index_maps=dict(ligand_features.atom_index_maps),
-        ensemble_std=ensemble_std,
         token_residue=None if token_residue is None else array(token_residue),
         residue_salience=None if residue_salience is None else array(residue_salience),
     )

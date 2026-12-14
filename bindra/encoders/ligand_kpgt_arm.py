@@ -125,11 +125,11 @@ class KPGTLigandBatch:
     def device(self) -> torch.device:
         return self.fingerprints.device
 
-    def to(self, device: torch.device | str) -> "KPGTLigandBatch":
+    def to(self, device: torch.device | str, *, non_blocking=False, validate=True) -> "KPGTLigandBatch":
         return KPGTLigandBatch(
-            graphs=self.graphs.to(device),
-            fingerprints=self.fingerprints.to(device),
-            descriptors=self.descriptors.to(device),
+            graphs=self.graphs.to(device,non_blocking=non_blocking,validate=validate),
+            fingerprints=self.fingerprints.to(device,non_blocking=non_blocking),
+            descriptors=self.descriptors.to(device,non_blocking=non_blocking),
         )
 
     @classmethod
@@ -440,11 +440,8 @@ class KPGTLigandArmModule(nn.Module):
         ``KPGTConfig.knowledge_tokens_in_fusion = False`` to restore the drop,
         which is the ablation that tells you whether this mattered.
 
-        ``return_attention`` is accepted for interface parity and ignored: LiGhT
-        does not expose its per-layer attention through this port, and returning
-        an empty tuple is honest where returning zeros would not be. iBAM's
-        residue x token view comes from the cross-attention maps, which the
-        fusion stack does expose.
+        ``return_attention`` exposes the native LiGhT edge weights for bond-map
+        validation. The default prediction/training path remains unchanged.
         """
         if not isinstance(batch, KPGTLigandBatch):
             raise LigandArmError(
@@ -456,9 +453,16 @@ class KPGTLigandArmModule(nn.Module):
         if batch.device != device:
             batch = batch.to(device)
 
-        triplet_states, readout = self.module(
-            batch.graphs, batch.fingerprints, batch.descriptors
-        )
+        attention = ()
+        if return_attention:
+            triplet_states, attention, _ = self.module.triplet_states(
+                batch.graphs, batch.fingerprints, batch.descriptors, return_attention=True
+            )
+            readout = self.module.readout(batch.graphs, triplet_states)
+        else:
+            triplet_states, readout = self.module(
+                batch.graphs, batch.fingerprints, batch.descriptors
+            )
 
         # vavn: 0 real bond/atom, -1 virtual atom, >=1 knowledge node.
         is_physical = batch.graphs.vavn <= 0
@@ -467,11 +471,17 @@ class KPGTLigandArmModule(nn.Module):
             if self.config.knowledge_tokens_in_fusion
             else is_physical
         )
-        destination, width = physical_token_destination(
-            batch.graphs.graph_index[keep], batch.graphs.num_graphs
-        )
+        topology = getattr(batch.graphs,"topology",None)
+        layout_name = "all" if self.config.knowledge_tokens_in_fusion else "physical"
+        if topology:
+            kept_indices=topology[layout_name]
+            destination,width=topology[layout_name+"_destination"],topology[layout_name+"_width"]
+            selected_states=triplet_states.index_select(0,kept_indices)
+        else:
+            destination, width = physical_token_destination(batch.graphs.graph_index[keep], batch.graphs.num_graphs)
+            selected_states=triplet_states[keep]
         tokens, mask = pad_by_destination(
-            triplet_states[keep],
+            selected_states,
             destination,
             num_graphs=batch.graphs.num_graphs,
             width=width,
@@ -481,7 +491,7 @@ class KPGTLigandArmModule(nn.Module):
             # Same scatter, carrying the physical flag instead of the states, so
             # the two masks cannot disagree about which slot holds what.
             flags, _ = pad_by_destination(
-                is_physical[keep].unsqueeze(-1).to(tokens.dtype),
+                (is_physical.index_select(0,kept_indices) if topology else is_physical[keep]).unsqueeze(-1).to(tokens.dtype),
                 destination,
                 num_graphs=batch.graphs.num_graphs,
                 width=width,
@@ -492,7 +502,7 @@ class KPGTLigandArmModule(nn.Module):
             token_mask=mask,
             graph_states=readout,
             physical_mask=physical_mask,
-            attention=(),
+            attention=attention,
         )
 
 

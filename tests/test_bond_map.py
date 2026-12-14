@@ -41,6 +41,17 @@ def pieces():
 
 
 class TestTheMap:
+    def test_export_keeps_cuda_weights_and_indices_aligned(self,pieces):
+        from bindra.manuscript.bond_validation import export_bond_map
+        if not torch.cuda.is_available():pytest.skip('CUDA regression requires a GPU')
+        _,_,batch,attention,distance=pieces
+        device=torch.device('cuda',max(range(torch.cuda.device_count()),key=lambda i:torch.cuda.get_device_properties(i).total_memory))
+        expected=build_bond_map(attention,distance,batch.graphs)
+        actual=export_bond_map(tuple(a.to(device) for a in attention),distance.to(device),batch.graphs.to(device))
+        assert np.array_equal(actual.by_layer_head,expected.by_layer_head)
+        assert np.array_equal(actual.knowledge_mass,expected.knowledge_mass)
+        assert actual.distance_r2==pytest.approx(expected.distance_r2)
+
     def test_it_is_bonds_by_bonds_with_the_knowledge_nodes_removed(self, pieces):
         _, _, batch, attention, distance = pieces
         bond_map = build_bond_map(attention, distance, batch.graphs, index=0)

@@ -84,6 +84,9 @@ def sample(
     n_bond_types: int | None = None,
     generator: torch.Generator | None = None,
     temperature: float = 1.0,
+    sampling_steps: int | None = None,
+    exact_posterior: bool = False,
+    final_draw=None,
 ) -> tuple[torch.Tensor, torch.Tensor]:
     """Run the reverse chain from pure noise to a clean graph.
 
@@ -105,17 +108,25 @@ def sample(
     if constraint is not None:
         atoms, bonds = constraint.apply(atoms, bonds)
 
-    for step in range(noise.timesteps, 0, -1):
+    sampling_steps = noise.timesteps if sampling_steps is None else sampling_steps
+    if not 1 <= sampling_steps <= noise.timesteps:
+        raise SamplerError('sampling_steps must be between 1 and diffusion timesteps')
+    timeline = torch.linspace(noise.timesteps,0,sampling_steps+1).round().long().tolist()
+    for step, previous in zip(timeline[:-1], timeline[1:]):
         t = torch.full((batch,), step, device=device, dtype=torch.long)
         atom_logits, bond_logits = denoiser(
             atoms, bonds, t, conditions, atom_mask, condition_mask
         )
         atom_x0 = torch.softmax(atom_logits / temperature, dim=-1)
         bond_x0 = torch.softmax(bond_logits / temperature, dim=-1)
-        atom_posterior = noise.posterior(atoms, atom_x0, noise.marginals.atom, t)
-        bond_posterior = noise.posterior(bonds, bond_x0, noise.marginals.bond, t)
-        atoms = _draw(atom_posterior, generator)
-        bonds = _draw_symmetric(bond_posterior, generator)
+        kwargs = {'previous_t':torch.full_like(t,previous),'exact':exact_posterior} if sampling_steps != noise.timesteps or exact_posterior else {}
+        atom_posterior = noise.posterior(atoms, atom_x0, noise.marginals.atom, t, **kwargs)
+        bond_posterior = noise.posterior(bonds, bond_x0, noise.marginals.bond, t, **kwargs)
+        if previous == 0 and final_draw is not None:
+            atoms,bonds = final_draw(atom_posterior,bond_posterior,atom_mask,constraint,generator)
+        else:
+            atoms = _draw(atom_posterior, generator)
+            bonds = _draw_symmetric(bond_posterior, generator)
         if constraint is not None:
             # Re-imposed every step. The denoiser's prediction for a frozen
             # position is discarded rather than penalised.

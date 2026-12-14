@@ -1,8 +1,12 @@
 """Immutable split manifests: random-pair, cold-drug, cold-target, double-cold, temporal.
 
-Four partitions, not three: calibration is separate from tuning validation,
-because the specification requires conformal calibration to be fitted on data
-that never informed hyperparameter selection.
+Four partitions, not three: ``cal`` is separate from the tuning ``val``, so
+there is a held-out set that never informed hyperparameter selection. It was
+introduced for conformal calibration, which has since been removed as
+multi-seed machinery BINDRA cannot run; the partition stays because a second
+independent held-out set is worth having on its own. BENCHMARK.md scores val
+and cal side by side, and their agreement is the check that neither was
+tuned into.
 
 Three design points carry most of the weight here.
 

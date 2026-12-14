@@ -14,6 +14,7 @@ import sys
 #: name -> (module path, one-line help). Modules are imported lazily so that
 #: `bindra doctor` works even when optional dependencies are missing.
 COMMANDS: dict[str, tuple[str, str]] = {
+    "manuscript": ("bindra.cli.manuscript", "Run DTA-first manuscript experiments and unified analog design."),
     "doctor": ("bindra.cli.doctor", "Check that this machine can train on the GPU."),
     "prepare-data": ("bindra.cli.prepare_data", "Ingest and curate a BindingDB snapshot."),
     "lock-benchmarks": (
@@ -27,7 +28,6 @@ COMMANDS: dict[str, tuple[str, str]] = {
         "Knowledge-guided pre-training for the LiGhT ligand arm.",
     ),
     "train": ("bindra.cli.train", "Train the affinity / retrieval / diffusion stack."),
-    "calibrate": ("bindra.cli.calibrate", "Fit conformal calibration on the held-out partition."),
     "predict": ("bindra.cli.predict", "Predict affinity for sequence/SMILES pairs."),
     "retrieve": ("bindra.cli.retrieve", "Target fishing and analog fishing."),
     "generate": ("bindra.cli.generate", "Generate scaffold-constrained analogs."),

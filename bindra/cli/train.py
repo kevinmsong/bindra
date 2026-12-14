@@ -293,6 +293,9 @@ def cmd_fit(args) -> int:
             share_trunk=not args.no_share_head_trunk,
         ),
     )
+    import random
+    import numpy as np
+    random.seed(args.seed);np.random.seed(args.seed);torch.manual_seed(args.seed)
     model = BindraModel(config)
     trainable = sum(p.numel() for p in model.parameters() if p.requires_grad)
     print(f"[{OK}] model: {trainable:,} trainable parameters", flush=True)
@@ -356,6 +359,7 @@ def cmd_fit(args) -> int:
     ligand_metadata = _ligand_metadata(ligand, model.ligand_encoder)
     provenance = _provenance(processed, split_directory, protein_metadata, ligand_metadata)
     provenance["model"] = config.to_dict()
+    provenance["initialization_seed"] = args.seed
     provenance["batching"] = policy.to_dict()
 
     from bindra.training.losses.ranking import RankingLossConfig, margin_per_endpoint
@@ -398,7 +402,22 @@ def cmd_fit(args) -> int:
         # --verbose means every step unless a cadence was asked for explicitly.
         log_every=1 if args.verbose and args.log_every == 100 else args.log_every,
         verbose=args.verbose,
+        max_consecutive_oom=1 if getattr(args,"strict_oom",False) else 5,
     )
+    if getattr(args, "balance_exact_endpoints", False):
+        from dataclasses import replace
+        training = replace(training, loss=replace(training.loss, balance_exact_endpoints=True))
+    if getattr(args, "training_noise_table", None):
+        from dataclasses import replace
+        from bindra.manuscript.artifacts import sha256
+        noise = json.loads(Path(args.training_noise_table).read_text())
+        if noise["split_manifest_sha256"] != provenance["split_manifest_sha256"]:
+            raise ValueError("training noise table belongs to a different split")
+        training = replace(training, loss=replace(training.loss, endpoint_sigmas=noise["sigma_rep"]))
+        if training.ranking.margin_override is None:
+            training = replace(training, ranking=replace(training.ranking,
+                endpoint_margins={k:v*training.ranking.margin_scale for k,v in noise["sigma_rep"].items()}))
+        provenance["training_noise"] = {"path":args.training_noise_table,"sha256":sha256(args.training_noise_table),"scope":"train_only"}
     trainer = Trainer(
         model,
         training,
@@ -568,6 +587,11 @@ def build_parser():
                         help="Processes featurizing ligands. RDKit is GIL-bound, "
                              "so threads cannot use the extra cores; 0 disables.")
     parser.add_argument("--seed", type=int, default=20261001)
+    parser.add_argument("--strict-oom", action="store_true", help="Fail on the first OOM instead of skipping a batch.")
+    parser.add_argument("--balance-exact-endpoints", action="store_true",
+        help="Average exact primary losses equally across represented endpoints; metrics retain their original definitions.")
+    parser.add_argument("--training-noise-table", default=None,
+        help="Training-only replicate sigma table with a matching split-manifest checksum.")
     parser.add_argument("--log-every", type=int, default=100)
     parser.add_argument(
         "-v", "--verbose", action="store_true",

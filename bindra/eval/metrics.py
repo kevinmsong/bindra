@@ -94,15 +94,30 @@ def _spearman(y: np.ndarray, p: np.ndarray) -> float:
 
 
 def _concordance_index(y: np.ndarray, p: np.ndarray) -> float:
-    """The chance a randomly chosen pair is ordered correctly.
+    """Comparable-pair CI: truth ties excluded, prediction ties score 1/2.
 
-    ``(1 + tau_b) / 2``. The tie-corrected tau is the right one: a bootstrap
-    resample draws the same row more than once, so ties are guaranteed even
-    when the original data had none.
+    Kendall tau-b has a different denominator when either variable has ties.
+    Recover its concordant-minus-discordant numerator, then divide by the
+    number of pairs with unequal truth. This matches DeepDTA's pair counting
+    without its quadratic runtime. Historical tau-based reports must be rerun.
     """
     from scipy.stats import kendalltau
-
-    return float((1.0 + kendalltau(y, p).statistic) / 2.0)
+    y, p = np.asarray(y), np.asarray(p)
+    if y.shape != p.shape or y.ndim != 1:
+        raise ValueError("CI requires matching one-dimensional arrays")
+    if not (np.isfinite(y).all() and np.isfinite(p).all()):
+        raise ValueError("CI requires finite values")
+    n_pairs = len(y) * (len(y) - 1) / 2
+    def untied(values):
+        counts = np.unique(values, return_counts=True)[1].astype(np.float64)
+        return n_pairs - float(np.sum(counts * (counts - 1) / 2))
+    truth_pairs, prediction_pairs = untied(y), untied(p)
+    if truth_pairs == 0:
+        return float("nan")
+    if prediction_pairs == 0:
+        return 0.5
+    tau = kendalltau(y, p).statistic
+    return float(0.5 + 0.5 * tau * np.sqrt(prediction_pairs / truth_pairs))
 
 
 def _auroc(y: np.ndarray, p: np.ndarray) -> float:

@@ -88,6 +88,7 @@ class KPGTBatch:
     self_loop: torch.Tensor  # [E] bool
     graph_index: torch.Tensor  # [N] long: which molecule each node belongs to
     num_graphs: int
+    topology: dict | None = None  # CPU-derived immutable indices/layout; no learned features.
 
     def __post_init__(self) -> None:
         num_nodes = self.begin_end.shape[0]
@@ -115,6 +116,18 @@ class KPGTBatch:
                 f"edge_index references node {int(self.edge_index.max())} but there "
                 f"are {num_nodes} nodes; the batch offsets were not applied"
             )
+        if self.topology is None and self.graph_index.device.type == "cpu":
+            physical = torch.where(self.vavn <= 0)[0]
+            topology = {"physical": physical, "fingerprint": torch.where(self.vavn == 1)[0],
+                "descriptor": torch.where(self.vavn == 2)[0], "all": torch.arange(num_nodes)}
+            for name in ("all", "physical"):
+                selected = self.graph_index[topology[name]]
+                counts = torch.bincount(selected, minlength=self.num_graphs)
+                width = int(counts.max()) if counts.numel() else 0
+                starts = counts.cumsum(0)-counts
+                topology[name+"_destination"] = selected*width+torch.arange(len(selected))-starts[selected]
+                topology[name+"_width"] = width
+            object.__setattr__(self, "topology", topology)
 
     @property
     def num_nodes(self) -> int:
@@ -124,18 +137,17 @@ class KPGTBatch:
     def num_edges(self) -> int:
         return int(self.edge_index.shape[1])
 
-    def to(self, device: torch.device | str) -> "KPGTBatch":
-        return KPGTBatch(
-            begin_end=self.begin_end.to(device),
-            edge_feats=self.edge_feats.to(device),
-            vavn=self.vavn.to(device),
-            edge_index=self.edge_index.to(device),
-            path=self.path.to(device),
-            virtual_path=self.virtual_path.to(device),
-            self_loop=self.self_loop.to(device),
-            graph_index=self.graph_index.to(device),
-            num_graphs=self.num_graphs,
-        )
+    def to(self, device: torch.device | str, *, non_blocking=False, validate=True) -> "KPGTBatch":
+        tensors={name:getattr(self,name).to(device,non_blocking=non_blocking) for name in
+            ("begin_end","edge_feats","vavn","edge_index","path","virtual_path","self_loop","graph_index")}
+        topology={k:v.to(device,non_blocking=non_blocking) if isinstance(v,torch.Tensor) else v
+            for k,v in (getattr(self,"topology",None) or {}).items()} or None
+        fields={**tensors,"num_graphs":self.num_graphs,"topology":topology}
+        if validate:return KPGTBatch(**fields)
+        # Internal training path: collation already validated these exact tensors on CPU.
+        result=object.__new__(KPGTBatch)
+        for name,value in fields.items():object.__setattr__(result,name,value)
+        return result
 
 
 class MLP(nn.Module):
@@ -582,6 +594,12 @@ class LiGhTPredictor(nn.Module):
         graph in place and cannot be called twice.
         """
         indicators = batch.vavn
+        topology = getattr(batch, "topology", None)
+        if topology:
+            physical = topology["physical"]
+            mean = segment_mean(triplet_h.index_select(0,physical), batch.graph_index.index_select(0,physical), batch.num_graphs)
+            return torch.cat((triplet_h.index_select(0,topology["fingerprint"]),
+                triplet_h.index_select(0,topology["descriptor"]),mean),dim=-1)
         real = indicators <= 0
         mean = segment_mean(
             triplet_h[real], batch.graph_index[real], batch.num_graphs

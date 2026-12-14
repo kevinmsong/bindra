@@ -1,21 +1,29 @@
 """Applicability-domain distance against training entities only.
 
 Owed by the specification:
-    Priority 4: return an OOD flag independently of ensemble spread.
+    Priority 4: return an OOD flag from similarity to training data alone.
 
 Two separate questions get confused constantly, and the clause above exists to
 keep them apart:
 
 * **Is this input like anything the model was trained on?** A property of the
   *data*, answerable without running the model at all. That is this module.
-* **Do independently trained models disagree about it?** A property of the
-  *models*, from :mod:`bindra.uncertainty.ensemble`.
+* **How confident is the model about it?** A property of the *model*, and not
+  something this module reads.
 
-They come apart in the case that matters. An ensemble can agree confidently and
-be confidently wrong on a molecule unlike anything it has seen; deriving the
-domain flag from the spread would hide exactly that. So nothing here reads the
-ensemble, and :func:`domain_status` takes no spread argument -- the independence
-is enforced by the signature rather than promised in prose.
+They come apart in the case that matters: a model can be confidently wrong on
+a molecule unlike anything it has seen, so deriving the domain flag from the
+model's own confidence would hide exactly the case the flag exists to catch.
+:func:`domain_status` therefore takes no confidence argument -- the
+independence is enforced by the signature rather than promised in prose.
+
+This is BINDRA's only post-training uncertainty signal. The multi-seed
+machinery that once sat beside it (independently seeded ensembles, and
+split-conformal intervals fitted on their mean) has been removed: it required
+three trained seeds, BINDRA has one, and a module that cannot run is a
+liability rather than an asset. Conformal calibration is reachable from a
+single model if it is ever wanted, but it would need writing against one
+checkpoint rather than an ensemble mean.
 
 **Against training entities only.** Similarity to a validation or test molecule
 says nothing about whether the model has seen its like. :func:`ligand_domain`
@@ -34,7 +42,7 @@ from typing import Sequence
 
 import numpy as np
 
-_SPEC_CLAUSE = "Priority 4: return an OOD flag independently of ensemble spread."
+_SPEC_CLAUSE = "Priority 4: return an OOD flag from similarity to training data alone."
 
 #: Maximum Tanimoto to any training molecule below which a ligand is called
 #: out of domain. An operational threshold, not a discovered constant: 0.4 is
@@ -69,9 +77,9 @@ class DomainStatus:
             "threshold": self.threshold,
             "method": self.method,
             "note": (
-                "Computed from the data alone. Independent of ensemble spread: "
-                "a confident ensemble on an out-of-domain input is the case "
-                "this flag exists to surface."
+                "Computed from the data alone, independent of the model's own "
+                "confidence: a confident prediction on an out-of-domain input "
+                "is the case this flag exists to surface."
             ),
         }
 
@@ -138,11 +146,11 @@ def domain_status(
     *,
     threshold: float = DEFAULT_LIGAND_THRESHOLD,
 ) -> list[DomainStatus]:
-    """Public entry point. Takes no ensemble argument, by design.
+    """Public entry point. Takes no confidence argument, by design.
 
-    The specification requires the flag be independent of ensemble spread, so
-    the spread is not available here to be used. Enforced by the signature
-    rather than by a comment asking the next caller not to.
+    The specification requires the flag be independent of the model's own
+    confidence, so that confidence is not available here to be used. Enforced
+    by the signature rather than by a comment asking the next caller not to.
     """
     return ligand_domain(query_smiles, training_smiles, threshold=threshold)
 

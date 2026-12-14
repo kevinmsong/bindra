@@ -523,11 +523,14 @@ class Trainer:
         #: Hashes identifying the corpus, splits and encoders, written into every
         #: checkpoint so a result can be traced back to what produced it.
         self.provenance = dict(provenance or {})
+        from bindra.manuscript.speed import configure_acceleration
+        self.acceleration=configure_acceleration(self.run_directory,self.device)
 
         self.optimizer = torch.optim.AdamW(
             [p for p in model.parameters() if p.requires_grad],
             lr=self.config.learning_rate,
             weight_decay=self.config.weight_decay,
+            fused=bool(self.acceleration.get('fused_adam')) if self.device.type=='cuda' else False,
         )
         self.scheduler: torch.optim.lr_scheduler.LambdaLR | None = None
         self.ema = (
@@ -981,6 +984,7 @@ class Trainer:
         return {
             "model": self.model.state_dict(),
             "optimizer": self.optimizer.state_dict(),
+            "acceleration":self.acceleration,
             "scheduler": None if self.scheduler is None else self.scheduler.state_dict(),
             "ema": None if self.ema is None else self.ema.state_dict(),
             "epoch": self.epoch,
@@ -992,6 +996,7 @@ class Trainer:
             "provenance": self.provenance,
             # Resuming must continue the same stream, not restart it.
             "torch_rng": torch.get_rng_state(),
+            "cuda_rng": torch.cuda.get_rng_state(self.device) if self.device.type == "cuda" else None,
             "numpy_rng": np.random.get_state(),
         }
 
@@ -1047,6 +1052,8 @@ class Trainer:
         payload = torch.load(path, map_location=self.device, weights_only=False)
         self.model.load_state_dict(payload["model"], strict=strict)
         self.optimizer.load_state_dict(payload["optimizer"])
+        from bindra.manuscript.speed import restore_optimizer_backend
+        restore_optimizer_backend(self.optimizer,self.acceleration,self.device)
         if payload.get("scheduler") is not None:
             if self.scheduler is None:
                 self.scheduler = cosine_schedule_with_warmup(self.optimizer, 1, 0)
@@ -1062,6 +1069,8 @@ class Trainer:
         self.history = list(payload.get("history", []))
         if payload.get("torch_rng") is not None:
             torch.set_rng_state(payload["torch_rng"].cpu().to(torch.uint8))
+        if self.device.type == "cuda" and payload.get("cuda_rng") is not None:
+            torch.cuda.set_rng_state(payload["cuda_rng"].cpu().to(torch.uint8),self.device)
         if payload.get("numpy_rng") is not None:
             np.random.set_state(payload["numpy_rng"])
 

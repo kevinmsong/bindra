@@ -147,19 +147,9 @@ MODULES: dict[str, tuple[str, str]] = {
         "molecular decoder and holds bond structure fixed, so it cannot be "
         "presented as analog generation.",
     ),
-    "uncertainty/ensemble.py": (
-        "Independently seeded ensemble inference.",
-        "Priority 4: three independently trained models; dropout passes are "
-        "not an ensemble.",
-    ),
-    "uncertainty/conformal.py": (
-        "Split-conformal calibration, endpoint-specific.",
-        "Priority 4: return an insufficient-calibration status rather than a "
-        "fabricated finite interval when the order statistic is unsupported.",
-    ),
     "uncertainty/domain.py": (
         "Applicability-domain distance against training entities only.",
-        "Priority 4: return an OOD flag independently of ensemble spread.",
+        "Priority 4: return an OOD flag from similarity to training data.",
     ),
     "training/engine.py": (
         "Training loop: EMA, AMP, ensembling, resumable checkpoints.",

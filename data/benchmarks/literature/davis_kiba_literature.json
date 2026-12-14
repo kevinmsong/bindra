@@ -1,0 +1,255 @@
+{
+  "schema_version": 1,
+  "collected_utc": "2026-10-12",
+  "collected_by": "BINDRA literature sweep (primary sources only)",
+  "scope": "Drug-target affinity (DTA) regression on the DAVIS and KIBA benchmarks as defined by DeepDTA (Ozturk et al., Bioinformatics 2018, doi:10.1093/bioinformatics/bty593).",
+  "reference_protocol": {
+    "name": "DeepDTA setting-1 benchmark",
+    "description": "Each dataset is split into six equal parts; one part is held out as an independent test set. The remaining five parts are used for 5-fold CV hyper-parameter selection. Five models (one per CV training set) are then evaluated on the held-out test set and the mean is reported. Train/test sizes: Davis 25046/5010, KIBA 98545/19709 (one source removes a single oversized KIBA protein).",
+    "folds_published_at": "https://github.com/hkmztrk/DeepDTA"
+  },
+  "metric_notes": {
+    "davis_mse": "MSE on pKd, i.e. -log10(Kd / 1e9) with Kd in nM. Davis censored non-binders are encoded as pKd = 5.",
+    "kiba_mse": "MSE on the KIBA score (integrated Ki/Kd/IC50 score). NOT on the same scale as Davis pKd - never pool or compare the two MSE columns.",
+    "ci": "Concordance index over all test pairs; higher is better. Same definition in all papers listed here.",
+    "rm2": "Roughly-squared correlation r_m^2 of Pratim Roy et al.; > 0.5 considered acceptable. Many papers omit it (null here).",
+    "aupr": "Area under precision-recall after binarising affinity at pKd >= 7 (Davis) or KIBA score >= 12.1 (KIBA). Only DeepDTA and BiComp-DTA in this table report it.",
+    "auroc": "NOT reported by any of the Davis/KIBA DTA regression papers in this table. AUROC appears only in the classification side-experiments some of these papers run on the Human / C. elegans / BindingDB datasets, which are a different task on different data and are deliberately excluded here."
+  },
+  "collection_rules_applied": [
+    "Only values literally printed in a table or stated in text were recorded. Nothing was interpolated, averaged, or inferred.",
+    "A metric a paper does not report is null, not zero and not borrowed from a citing paper.",
+    "Where a number comes from another paper reprinting the model author's table rather than from the model authors' own publication, source_note says so.",
+    "Where two independent reprints disagree, the metric is left null and the conflict is recorded in source_note."
+  ],
+  "summary": {
+    "best_davis_mse": {"model": "AttentionMGT-DTA", "value": 0.193, "caveat": "value is a reprint (MEGDTA 2025 Table 5); the primary Neural Networks 2024 table could not be opened, and the model needs AlphaFold2 pocket graphs so protein coverage may differ from the plain sequence benchmark"},
+    "best_davis_mse_primary_verified": {"model": "DGraphDTA", "value": 0.202},
+    "best_davis_ci": {"model": "FusionDTA", "value": 0.913},
+    "best_davis_rm2": {"model": "FusionDTA", "value": 0.743},
+    "best_kiba_mse": {"model": "DGraphDTA", "value": 0.126},
+    "best_kiba_ci": {"model": "FusionDTA", "value": 0.906},
+    "best_kiba_rm2": {"model": "MGraphDTA", "value": 0.801},
+    "reference_floor": "DeepDTA 2018: Davis 0.261 MSE / 0.878 CI, KIBA 0.194 MSE / 0.863 CI",
+    "comparability_warnings": [
+      "GEFA reports only Davis and uses its own warm-start split; its in-house rerun of DGraphDTA (MSE 0.2417) is far worse than DGraphDTA's published 0.202, which is direct evidence the two protocols differ. Do not place GEFA in the same column as the rest.",
+      "DGraphDTA drops one oversized protein and all its pairs from KIBA, so its KIBA test set is marginally smaller than the published fold.",
+      "AttentionMGT-DTA and GEFA both consume protein structure (pocket graphs / contact-derived graphs), so they are not sequence-only comparators.",
+      "AttentionDTA's KIBA numbers differ irreconcilably between reprints (0.155 MSE / 0.882 CI in BiComp-DTA vs 0.214 / 0.852 in MEGDTA), most likely because a BIBM-2019 version and a later journal version are both in circulation under one name.",
+      "FusionDTA's KronRLS KIBA MSE is printed as 0.441; DeepDTA's own table says 0.411. Treated as a typo in FusionDTA; 0.411 is used here.",
+      "SimBoost Davis r_m^2 is 0.644 in DeepDTA's own Table 5; MGraphDTA reprints it as 0.655. DeepDTA's value is used here.",
+      "Several 2021-2023 papers report only their single best architecture variant while quoting a different (often weaker) variant for GraphDTA, so GraphDTA's row moves between 0.229/0.893 and 0.245/0.881 depending on whose table you read."
+    ]
+  },
+  "models": [
+    {
+      "name": "KronRLS",
+      "year": 2015,
+      "venue": "Briefings in Bioinformatics (Pahikkala et al.)",
+      "citation": "Pahikkala T, et al. Toward more realistic drug-target interaction predictions. Brief Bioinform. 2015;16(2):325-337. doi:10.1093/bib/bbu010",
+      "davis_mse": 0.379, "davis_ci": 0.871, "davis_rm2": 0.407, "davis_aupr": 0.661,
+      "kiba_mse": 0.411, "kiba_ci": 0.782, "kiba_rm2": 0.342, "kiba_aupr": 0.635,
+      "used_standard_splits": true,
+      "split_note": "Pre-2018 baseline. These values are from KronRLS re-run by the DeepDTA authors on the DeepDTA benchmark folds, so they are on-protocol.",
+      "source_note": "Not from Pahikkala et al. Taken from DeepDTA's own Tables 3-6 (Europe PMC full-text XML of PMC6129291), where DeepDTA states the same train/test folds were used for KronRLS for a fair comparison."
+    },
+    {
+      "name": "SimBoost",
+      "year": 2017,
+      "venue": "Journal of Cheminformatics (He et al.)",
+      "citation": "He T, et al. SimBoost: a read-across approach for predicting drug-target binding affinities using gradient boosting machines. J Cheminform. 2017;9:24. doi:10.1186/s13321-017-0209-z",
+      "davis_mse": 0.282, "davis_ci": 0.872, "davis_rm2": 0.644, "davis_aupr": 0.709,
+      "kiba_mse": 0.222, "kiba_ci": 0.836, "kiba_rm2": 0.629, "kiba_aupr": 0.760,
+      "used_standard_splits": true,
+      "split_note": "Pre-2018 baseline, re-run by the DeepDTA authors on the DeepDTA benchmark folds.",
+      "source_note": "Taken from DeepDTA's own Tables 3-6 (Europe PMC XML, PMC6129291), not from He et al. MGraphDTA reprints the Davis r_m^2 as 0.655; DeepDTA's own table says 0.644, which is the value recorded."
+    },
+    {
+      "name": "DeepDTA",
+      "year": 2018,
+      "venue": "Bioinformatics (ECCB 2018)",
+      "citation": "Ozturk H, Ozgur A, Ozkirimli E. DeepDTA: deep drug-target binding affinity prediction. Bioinformatics. 2018;34(17):i821-i829. doi:10.1093/bioinformatics/bty593",
+      "davis_mse": 0.261, "davis_ci": 0.878, "davis_rm2": 0.630, "davis_aupr": 0.714,
+      "kiba_mse": 0.194, "kiba_ci": 0.863, "kiba_rm2": 0.673, "kiba_aupr": 0.788,
+      "used_standard_splits": true,
+      "split_note": "Defines the benchmark. Six equal parts, one held out as independent test, 5-fold CV on the rest for hyper-parameters; reported value is the mean over five models evaluated on the held-out test set. CNN+CNN (combined) row.",
+      "source_note": "Primary. Tables 3 (Davis CI/MSE), 4 (KIBA CI/MSE), 5 (Davis r_m^2/AUPR) and 6 (KIBA r_m^2/AUPR), read from the Europe PMC full-text XML of PMC6129291. Standard deviations in the paper: Davis CI 0.878(0.004), r_m^2 0.630(0.017), AUPR 0.714(0.010); KIBA CI 0.863(0.002), r_m^2 0.673(0.009), AUPR 0.788(0.004)."
+    },
+    {
+      "name": "WideDTA",
+      "year": 2019,
+      "venue": "arXiv preprint (never formally published)",
+      "citation": "Ozturk H, Ozkirimli E, Ozgur A. WideDTA: prediction of drug-target binding affinity. arXiv:1902.04166, 2019",
+      "davis_mse": 0.262, "davis_ci": 0.886, "davis_rm2": null, "davis_aupr": null,
+      "kiba_mse": 0.179, "kiba_ci": 0.875, "kiba_rm2": null, "kiba_aupr": null,
+      "used_standard_splits": true,
+      "split_note": "Same protocol as DeepDTA: 'both datasets were randomly divided into six equal parts and one part was separated as the independent test set'; the same folds across all experiments.",
+      "source_note": "Primary, read from ar5iv HTML of arXiv:1902.04166. Best feature combination (PS+PDM / LS+LMCS), Tables 4 and 5: Davis CI 0.886(0.003), MSE 0.262(0.009); KIBA CI 0.875(0.001), MSE 0.179(0.008). r_m^2 and AUPR are not reported; the paper's only correlation metric is Pearson r (Davis 0.820, KIBA 0.856)."
+    },
+    {
+      "name": "MT-DTI",
+      "year": 2019,
+      "venue": "arXiv / ICLR-workshop (Shin et al., Molecule Transformer DTI)",
+      "citation": "Shin B, Park S, Kang K, Ho JC. Self-Attention Based Molecule Representation for Predicting Drug-Target Interaction. MLHC 2019; arXiv:1908.06760",
+      "davis_mse": 0.245, "davis_ci": 0.887, "davis_rm2": 0.665, "davis_aupr": null,
+      "kiba_mse": 0.152, "kiba_ci": 0.882, "kiba_rm2": 0.738, "kiba_aupr": null,
+      "used_standard_splits": true,
+      "split_note": "Reported by the reprinting papers as being on the DeepDTA benchmark folds.",
+      "source_note": "Quoted from two independent reprints that agree digit-for-digit: FusionDTA (Brief Bioinform 2022, bbab506) and MRBDTA (Brief Bioinform 2022, bbac468, Tables 3-4). Not read from Shin et al. themselves."
+    },
+    {
+      "name": "DeepCDA",
+      "year": 2020,
+      "venue": "Bioinformatics (Abbasi et al.)",
+      "citation": "Abbasi K, et al. DeepCDA: deep cross-domain compound-protein affinity prediction through LSTM and convolutional neural networks. Bioinformatics. 2020;36(17):4633-4642. doi:10.1093/bioinformatics/btaa544",
+      "davis_mse": 0.248, "davis_ci": 0.891, "davis_rm2": 0.649, "davis_aupr": null,
+      "kiba_mse": 0.176, "kiba_ci": 0.889, "kiba_rm2": 0.682, "kiba_aupr": null,
+      "used_standard_splits": true,
+      "split_note": "Reported by the reprinting papers as being on the DeepDTA benchmark folds.",
+      "source_note": "Quoted from two independent reprints that agree exactly: FusionDTA (bbab506) and MRBDTA (bbac468). Not read from Abbasi et al. themselves."
+    },
+    {
+      "name": "DGraphDTA",
+      "year": 2020,
+      "venue": "RSC Advances",
+      "citation": "Jiang M, Li Z, Zhang S, Wang S, Wang X, Yuan Q, Wei Z. Drug-target affinity prediction using graph neural network and contact maps. RSC Adv. 2020;10:20701-20712. doi:10.1039/d0ra02297g",
+      "davis_mse": 0.202, "davis_ci": 0.904, "davis_rm2": 0.700, "davis_aupr": null,
+      "kiba_mse": 0.126, "kiba_ci": 0.904, "kiba_rm2": 0.786, "kiba_aupr": null,
+      "used_standard_splits": true,
+      "split_note": "'The benchmark datasets proposed by DeepDTA are used'; each dataset divided into six parts, one for testing. CAVEAT: 'because of the limitation of memory, only one large protein and its related entries were removed from the KIBA dataset', so the KIBA test set is marginally smaller than the published fold. Protein graphs come from Pconsc4-predicted contact maps, so this is not a sequence-only model.",
+      "source_note": "Primary, full text read via PubMed Central PMC9054320. Three-layer GCN+GCN model: Davis CI 0.904 / MSE 0.202 / Pearson 0.867; KIBA CI 0.904 / MSE 0.126 / Pearson 0.903; r_m^2 tables give 0.700 (Davis) and 0.786 (KIBA). No AUPR. The paper's baseline rows were 'collected from the relevant literature'."
+    },
+    {
+      "name": "GraphDTA",
+      "year": 2021,
+      "venue": "Bioinformatics",
+      "citation": "Nguyen T, Le H, Quinn TP, Nguyen T, Le TD, Venkatesh S. GraphDTA: predicting drug-target binding affinity with graph neural networks. Bioinformatics. 2021;37(8):1140-1147. doi:10.1093/bioinformatics/btaa921",
+      "davis_mse": 0.229, "davis_ci": 0.893, "davis_rm2": null, "davis_aupr": null,
+      "kiba_mse": 0.139, "kiba_ci": 0.891, "kiba_rm2": null, "kiba_aupr": null,
+      "used_standard_splits": true,
+      "split_note": "'We use the same set of training and testing examples' as Ozturk et al. 2018/2019; hyper-parameters chosen a priori, not tuned.",
+      "source_note": "Primary, Tables 2-3 of the Bioinformatics article. Recorded row is each dataset's best variant: Davis GraphDTA-GIN (MSE 0.229, CI 0.893); KIBA GraphDTA-GAT_GCN (MSE 0.139, CI 0.891). Other variants as printed - Davis: GCN 0.254/0.880, GAT_GCN 0.245/0.881, GAT 0.232/0.892; KIBA: GAT 0.179/0.866, GIN 0.147/0.882, GCN 0.139/0.889. The paper reports only MSE and CI - no r_m^2 and no AUPR - and its baseline rows are quoted 'as originally published in' Ozturk et al."
+    },
+    {
+      "name": "MATT-DTI",
+      "year": 2021,
+      "venue": "Briefings in Bioinformatics (Zeng et al., multi-head attention)",
+      "citation": "Zeng Y, Chen X, Luo Y, Li X, Peng D. Deep drug-target binding affinity prediction with multiple attention blocks. Brief Bioinform. 2021;22(5):bbab117. doi:10.1093/bib/bbab117",
+      "davis_mse": 0.227, "davis_ci": 0.891, "davis_rm2": 0.683, "davis_aupr": null,
+      "kiba_mse": 0.150, "kiba_ci": 0.889, "kiba_rm2": 0.756, "kiba_aupr": null,
+      "used_standard_splits": true,
+      "split_note": "Reported by the reprinting papers as being on the DeepDTA benchmark folds.",
+      "source_note": "Quoted from three reprints that agree: FusionDTA (bbab506), MRBDTA (bbac468) and BiComp-DTA (PLOS Comput Biol 2023, Tables 1-2). Not read from Zeng et al. themselves."
+    },
+    {
+      "name": "SAG-DTA",
+      "year": 2021,
+      "venue": "International Journal of Molecular Sciences",
+      "citation": "Zhang S, Jiang M, Wang S, Wang X, Wei Z, Li Z. SAG-DTA: Prediction of Drug-Target Affinity Using Self-Attention Graph Network. Int J Mol Sci. 2021;22(16):8993. doi:10.3390/ijms22168993",
+      "davis_mse": 0.209, "davis_ci": 0.903, "davis_rm2": null, "davis_aupr": null,
+      "kiba_mse": 0.130, "kiba_ci": 0.892, "kiba_rm2": null, "kiba_aupr": null,
+      "used_standard_splits": true,
+      "split_note": "5-fold CV on the benchmark training set for hyper-parameters, then all five folds used to train and the model tested on the benchmark test set; 'for all of these methods, the same benchmark test sets were used'.",
+      "source_note": "Primary, full text read via PubMed Central PMC8396496. Recorded row is the global-pooling architecture (the paper's best): Davis MSE 0.209 / CI 0.903; KIBA MSE 0.130 / CI 0.892. The hierarchical variant is KIBA MSE 0.131 / CI 0.893. The paper reports only MSE and CI for the DTA regression task; its AUROC/AUPRC numbers belong to separate Human and BindingDB classification experiments and are not Davis/KIBA metrics."
+    },
+    {
+      "name": "MGraphDTA",
+      "year": 2022,
+      "venue": "Chemical Science",
+      "citation": "Yang Z, Zhong W, Zhao L, Chen CY-C. MGraphDTA: deep multiscale graph neural network for explainable drug-target binding affinity prediction. Chem Sci. 2022;13:816-833. doi:10.1039/d1sc05180f",
+      "davis_mse": 0.207, "davis_ci": 0.900, "davis_rm2": 0.710, "davis_aupr": null,
+      "kiba_mse": 0.128, "kiba_ci": 0.902, "kiba_rm2": 0.801, "kiba_aupr": null,
+      "used_standard_splits": true,
+      "split_note": "'For Davis and KIBA datasets, we used the same training and test set as DeepAffinity and GraphDTA for a fair comparison.' Hyper-parameters tuned by 5-fold CV on the Davis training set and then frozen for all datasets; three runs with different seeds, mean (std) reported.",
+      "source_note": "Primary, full text read via PubMed Central PMC8768884. MGNN+MCNN row: Davis MSE 0.207(0.001) / CI 0.900(0.004) / r_m^2 0.710(0.005); KIBA MSE 0.128(0.001) / CI 0.902(0.001) / r_m^2 0.801(0.001). No AUPR for Davis/KIBA. The paper separately reports filtered-Davis (RMSE 0.695, CI 0.740, Spearman 0.654) and orphan-drug / orphan-target / cluster splits, which are different protocols and are not in this row."
+    },
+    {
+      "name": "GEFA",
+      "year": 2022,
+      "venue": "IEEE/ACM Transactions on Computational Biology and Bioinformatics (arXiv 2020)",
+      "citation": "Nguyen TM, Nguyen T, Le TM, Tran T. GEFA: Early Fusion Approach in Drug-Target Affinity Prediction. IEEE/ACM Trans Comput Biol Bioinform. 2022;19(2):718-728. doi:10.1109/TCBB.2021.3094217; arXiv:2009.12146",
+      "davis_mse": 0.228, "davis_ci": 0.8927, "davis_rm2": null, "davis_aupr": null,
+      "kiba_mse": null, "kiba_ci": null, "kiba_rm2": null, "kiba_aupr": null,
+      "used_standard_splits": false,
+      "split_note": "FLAGGED - NOT DIRECTLY COMPARABLE. KIBA is never evaluated; the paper reports Davis only. The recorded row is the paper's warm-start setting; the paper says it takes drug and target data 'from DeepDTA training/test set' but does not state that it reuses DeepDTA's fold assignment, and its cold settings use the authors' own 0.8/0.2 splits. Decisive evidence of a protocol difference: GEFA's in-house rerun of DGraphDTA scores Davis MSE 0.2417 against DGraphDTA's published 0.202. GEFA also reports cold-target (MSE 0.4335, CI 0.7951), cold-drug (0.8467, 0.7091) and cold-drug-target (0.9899, 0.6390) on Davis.",
+      "source_note": "Primary, read from ar5iv HTML of arXiv:2009.12146. Warm-start Davis: RMSE 0.4775, MSE 0.2280, Pearson 0.8467, Spearman 0.7023, CI 0.8927. Metrics are RMSE/MSE/Pearson/Spearman/CI - no r_m^2 and no AUPR."
+    },
+    {
+      "name": "DeepGLSTM",
+      "year": 2022,
+      "venue": "SIAM International Conference on Data Mining (SDM22)",
+      "citation": "Mukherjee S, Ghosh M, Basuchowdhuri P. DeepGLSTM: Deep Graph Convolutional Network and LSTM based approach for predicting drug-target binding affinity. SDM 2022. doi:10.1137/1.9781611977172.82; arXiv:2201.06872",
+      "davis_mse": 0.232, "davis_ci": 0.895, "davis_rm2": 0.680, "davis_aupr": null,
+      "kiba_mse": 0.133, "kiba_ci": 0.897, "kiba_rm2": 0.792, "kiba_aupr": null,
+      "used_standard_splits": true,
+      "split_note": "The paper does not state its split protocol explicitly; it places its results in the same table as DeepDTA/GraphDTA benchmark numbers, which implies the standard folds. Treat the 'standard splits' flag as inferred from table context, not from a sentence in the paper.",
+      "source_note": "Primary (own row), Table 2, read from ar5iv HTML of arXiv:2201.06872. The paper states 'reported results of the baselines models in Table 2 were taken from the previous literature works', so every non-DeepGLSTM row in that table is a reprint. No AUPR."
+    },
+    {
+      "name": "FusionDTA",
+      "year": 2022,
+      "venue": "Briefings in Bioinformatics",
+      "citation": "Yuan W, Chen G, Chen CY-C. FusionDTA: attention-based feature polymerizer and knowledge distillation for drug-target binding affinity prediction. Brief Bioinform. 2022;23(1):bbab506. doi:10.1093/bib/bbab506",
+      "davis_mse": 0.208, "davis_ci": 0.913, "davis_rm2": 0.743, "davis_aupr": null,
+      "kiba_mse": 0.130, "kiba_ci": 0.906, "kiba_rm2": 0.793, "kiba_aupr": null,
+      "used_standard_splits": true,
+      "split_note": "PARTIALLY FLAGGED. The paper describes dividing the data 'into five parts on average', four for training and one for testing, averaging over the five schemes - a 5:1 ratio that matches DeepDTA's 1/6 held-out test fraction, but the paper does not say it reuses DeepDTA's published fold assignment. The paper additionally reports cold-start (unseen drug/target) results, which are a separate protocol.",
+      "source_note": "Primary, results tables read from the Oxford Academic article page. Davis CI 0.913(0.002) / MSE 0.208 / r_m^2 0.743(0.007); KIBA CI 0.906(0.001) / MSE 0.130 / r_m^2 0.793(0.008). The abstract independently states 'CI index of 0.913 and 0.906 in Davis and KIBA dataset respectively'. No AUPR. Its KronRLS KIBA MSE is printed as 0.441 where DeepDTA's own table says 0.411 - a typo in FusionDTA. Note that BiComp-DTA's independent rerun of FusionDTA gets weaker numbers (Davis CI 0.903 / MSE 0.220; KIBA CI 0.890 / MSE 0.167) than FusionDTA reports for itself."
+    },
+    {
+      "name": "MRBDTA",
+      "year": 2022,
+      "venue": "Briefings in Bioinformatics",
+      "citation": "Zhang L, Wang C-C, Chen X. Predicting drug-target binding affinity through molecule representation block based on multi-head attention and skip connection. Brief Bioinform. 2022;23(6):bbac468. doi:10.1093/bib/bbac468",
+      "davis_mse": 0.216, "davis_ci": 0.901, "davis_rm2": 0.716, "davis_aupr": null,
+      "kiba_mse": 0.146, "kiba_ci": 0.892, "kiba_rm2": 0.778, "kiba_aupr": null,
+      "used_standard_splits": true,
+      "split_note": "Train/test split 'in accordance with the ratio of 5 to 1', giving Davis 25046 train / 5010 test and KIBA 98545 train / 19709 test - exactly the DeepDTA benchmark fold sizes. Training set split into five equal subsets; each held out in turn, model trained on the other four and evaluated on the fixed test set; mean and std over the five runs reported.",
+      "source_note": "Primary, Tables 3 (Davis) and 4 (KIBA) read from the Oxford Academic article page. MRBDTA: Davis CI 0.901(0.004) / MSE 0.216(0.006) / r_m^2 0.716(0.008); KIBA CI 0.892(0.002) / MSE 0.146(0.001) / r_m^2 0.778(0.005). No AUPR. Baseline rows are largely literature reprints (the paper states code for MT-DTI and MATT_DTI was unavailable so published results were adopted), and its GraphDTA Davis row (0.881 / 0.245) is a weaker variant than GraphDTA's own best (0.893 / 0.229)."
+    },
+    {
+      "name": "AttentionMGT-DTA",
+      "year": 2023,
+      "venue": "Neural Networks (vol. 169, pp. 623-636; online Nov 2023, issue 2024)",
+      "citation": "Wu H, Liu J, Jiang T, Zou Q, Qi S, Cui Z, Tiwari P, Ding Y. AttentionMGT-DTA: A multi-modal drug-target affinity prediction using graph transformer and attention mechanism. Neural Netw. 2023;169:623-636. doi:10.1016/j.neunet.2023.11.018",
+      "davis_mse": 0.193, "davis_ci": 0.891, "davis_rm2": 0.699, "davis_aupr": null,
+      "kiba_mse": 0.140, "kiba_ci": 0.893, "kiba_rm2": 0.786, "kiba_aupr": null,
+      "used_standard_splits": true,
+      "split_note": "FLAGGED AS UNVERIFIED. The primary paper is paywalled and its own split sentence could not be read; the 'standard splits' flag rests on the reprinting papers placing it in the standard Davis/KIBA comparison table. The model represents targets as binding-pocket graphs (AlphaFold2-derived), so it is not a sequence-only comparator and its protein coverage may differ from the published folds.",
+      "source_note": "QUOTED, NOT PRIMARY. Davis and KIBA rows taken from MEGDTA (2025, PMC12337555, Table 5), which states its 'benchmark data for the comparative methods [were] obtained from their respective published studies'. The KIBA row is independently corroborated by ViDTA (arXiv:2412.19589, Table V: CI 0.893, r_m^2 0.786, MSE 0.140). The Neural Networks table itself was not opened; the GitHub README carries no numbers."
+    },
+    {
+      "name": "BiComp-DTA",
+      "year": 2023,
+      "venue": "PLOS Computational Biology",
+      "citation": "Kalemati M, Zamani Emani M, Koohi S. BiComp-DTA: Drug-target binding affinity prediction through complementary biological-related and compression-based featurization approach. PLoS Comput Biol. 2023;19(3):e1011036. doi:10.1371/journal.pcbi.1011036",
+      "davis_mse": 0.237, "davis_ci": 0.904, "davis_rm2": 0.696, "davis_aupr": 0.753,
+      "kiba_mse": 0.167, "kiba_ci": 0.891, "kiba_rm2": 0.757, "kiba_aupr": 0.834,
+      "used_standard_splits": true,
+      "split_note": "Standard warm-setting Davis/KIBA benchmark; its KronRLS, SimBoost, DeepDTA and WideDTA rows match DeepDTA's published table digit-for-digit, which confirms the protocol. The paper additionally reports a refined (non-redundant) Davis set, cold-protein / cold-drug / cold-protein-drug splits, BindingDB and a PDBbind HIV-1-protease family split - all separate protocols, not in this row.",
+      "source_note": "Primary, full text read via PubMed Central PMC10096306. Recorded row is BiComp-DTA (128,8), Tables 1-2 and 9: Davis CI 0.904(0.001) / MSE 0.237 / r_m^2 0.696(0.012) / AUPR 0.753(0.006); KIBA CI 0.891(<0.001) / MSE 0.167 / r_m^2 0.757(0.012) / AUPR 0.834(0.003). One of only two papers here that report AUPR. Its GraphDTA and FusionDTA rows are the authors' own reruns and are weaker than those models' self-reported numbers."
+    },
+    {
+      "name": "AttentionDTA",
+      "year": 2019,
+      "venue": "IEEE BIBM 2019, with a later journal version (IEEE/ACM TCBB)",
+      "citation": "Zhao Q, Xiao F, Yang M, Li Y, Wang J. AttentionDTA: prediction of drug-target binding affinity using attention model. IEEE BIBM 2019:64-69. doi:10.1109/BIBM47256.2019.8983125",
+      "davis_mse": 0.216, "davis_ci": 0.893, "davis_rm2": 0.677, "davis_aupr": 0.776,
+      "kiba_mse": null, "kiba_ci": null, "kiba_rm2": null, "kiba_aupr": null,
+      "used_standard_splits": true,
+      "split_note": "Reported by the reprinting papers as being on the DeepDTA benchmark folds.",
+      "source_note": "QUOTED, NOT PRIMARY, AND PARTLY CONFLICTED. Davis values from BiComp-DTA Table 1 (CI 0.893(0.005), MSE 0.216, r_m^2 0.677(0.024), AUPR 0.776(0.024)), corroborated for MSE/CI/r_m^2 by MEGDTA Table 5. KIBA is left null on purpose: reprints disagree irreconcilably - BiComp-DTA gives MSE 0.155 / CI 0.882 / r_m^2 0.755 / AUPR 0.829, MEGDTA gives MSE 0.214 / CI 0.852 / r_m^2 0.633, and DeepGLSTM gives MSE 0.162 / CI 0.882 / r_m^2 0.735. Two versions of this model (BIBM 2019 and a later journal version) appear to circulate under one name."
+    },
+    {
+      "name": "DeepGS",
+      "year": 2020,
+      "venue": "ECAI 2020",
+      "citation": "Lin X. DeepGS: Deep Representation Learning of Graphs and Sequences for Drug-Target Binding Affinity Prediction. ECAI 2020. arXiv:2003.13902",
+      "davis_mse": 0.252, "davis_ci": null, "davis_rm2": 0.686, "davis_aupr": null,
+      "kiba_mse": 0.193, "kiba_ci": 0.860, "kiba_rm2": 0.684, "kiba_aupr": null,
+      "used_standard_splits": true,
+      "split_note": "Reported by the reprinting papers as being on the DeepDTA benchmark folds.",
+      "source_note": "QUOTED, NOT PRIMARY. MSE and r_m^2 agree across MRBDTA (bbac468) and DeepGLSTM (arXiv:2201.06872). Davis CI is left null because the two reprints disagree (MRBDTA 0.882, DeepGLSTM 0.880). KIBA values agree across both reprints."
+    }
+  ]
+}

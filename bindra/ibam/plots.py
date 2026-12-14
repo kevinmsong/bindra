@@ -518,18 +518,6 @@ def plot_residue_profile(
             export.residue_positions + 1, scores, color=_DARK, alpha=0.85,
             linewidth=0,
         )
-        if export.ensemble_std is not None:
-            axes.fill_between(
-                export.residue_positions + 1,
-                np.clip(scores - export.ensemble_std, 0.0, None),
-                scores + export.ensemble_std,
-                color=_MID,
-                alpha=0.35,
-                linewidth=0,
-                label="ensemble +/- 1 SD",
-            )
-            axes.legend(fontsize=style.font_size)
-
         # A horizontal reference for "no structure at all": if every residue got
         # the same share, this is the height it would sit at. Peaks are only
         # interesting relative to it.

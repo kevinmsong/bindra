@@ -64,6 +64,7 @@ requires.
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+import math
 from typing import Mapping
 
 import torch
@@ -248,6 +249,8 @@ class AffinityLossConfig:
     #: Multiplier on sigma_rep when censored_mode="tobit". See the module docstring
     #: for why sigma_rep understates the true error.
     tobit_sigma_scale: float = 1.0
+    balance_exact_endpoints: bool = False
+    endpoint_sigmas: Mapping[str, float] | None = None
 
     def __post_init__(self) -> None:
         if self.censored_mode not in ("hinge", "tobit"):
@@ -260,6 +263,9 @@ class AffinityLossConfig:
         for name in ("censored_weight", "auxiliary_weight"):
             if getattr(self, name) < 0:
                 raise AffinityLossError(f"{name} must be >= 0, got {getattr(self, name)}")
+        if self.endpoint_sigmas is not None:
+            if set(self.endpoint_sigmas) != {e.value for e in ENDPOINT_ORDER} or any(v<=0 or not math.isfinite(v) for v in self.endpoint_sigmas.values()):
+                raise AffinityLossError("endpoint_sigmas must contain positive finite Kd, Ki and IC50 values")
 
     def to_dict(self) -> dict[str, object]:
         return {
@@ -268,6 +274,8 @@ class AffinityLossConfig:
             "auxiliary_weight": self.auxiliary_weight,
             "censored_mode": self.censored_mode,
             "tobit_sigma_scale": self.tobit_sigma_scale,
+            "balance_exact_endpoints": self.balance_exact_endpoints,
+            "endpoint_sigmas": dict(self.endpoint_sigmas) if self.endpoint_sigmas is not None else None,
         }
 
 
@@ -407,7 +415,7 @@ def affinity_loss(
     exact labels would depend on batch composition.
     """
     config = config or AffinityLossConfig()
-    error_model = error_model or ErrorModel()
+    error_model = error_model or (ErrorModel(sigma_rep=config.endpoint_sigmas) if config.endpoint_sigmas is not None else ErrorModel())
     values = prediction.observed(targets.endpoint_index)
     sigma = endpoint_sigma(error_model, device=values.device)[targets.endpoint_index]
     delta = config.huber_delta_scale * sigma
@@ -422,7 +430,12 @@ def affinity_loss(
     # -- exact rows -------------------------------------------------------
     if bool(exact.any()):
         residual = values[exact] - targets.p_value[exact]
-        exact_loss = _huber(residual, delta[exact]).mean()
+        terms = _huber(residual, delta[exact])
+        if config.balance_exact_endpoints:
+            indices = targets.endpoint_index[exact]
+            exact_loss = torch.stack([terms[indices == i].mean() for i in indices.unique()]).mean()
+        else:
+            exact_loss = terms.mean()
         exact_rmse = residual.pow(2).mean().sqrt()
         exact_mae = residual.abs().mean()
     else:

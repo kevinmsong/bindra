@@ -169,6 +169,9 @@ class DiscreteGraphNoise:
         x_0_probabilities: torch.Tensor,
         marginal: torch.Tensor,
         t: torch.Tensor,
+        *,
+        previous_t: torch.Tensor | None = None,
+        exact: bool = False,
     ) -> torch.Tensor:
         """``q(x_{t-1} | x_t, x_0_hat)``, up to normalisation.
 
@@ -178,7 +181,11 @@ class DiscreteGraphNoise:
         """
         device = x_t.device
         alpha_bar_t = self.alpha_bar.to(device)[t]
-        alpha_bar_prev = self.alpha_bar.to(device)[(t - 1).clamp(min=0)]
+        previous_t = (t - 1).clamp(min=0) if previous_t is None else previous_t
+        valid=((previous_t>=0)&(previous_t<t)).all()
+        if device.type=='cuda':torch._assert_async(valid,'invalid reverse interval')
+        elif not bool(valid):raise NoiseScheduleError('reverse intervals require 0 <= previous_t < t')
+        alpha_bar_prev = self.alpha_bar.to(device)[previous_t]
         alpha_t = (alpha_bar_t / alpha_bar_prev.clamp(min=1e-8)).clamp(max=1.0)
         while alpha_t.dim() < x_t.dim():
             alpha_t = alpha_t.unsqueeze(-1)
@@ -186,7 +193,17 @@ class DiscreteGraphNoise:
         base = marginal.to(device).expand_as(x_t)
         # P(x_t | candidate) for every candidate category.
         likelihood = alpha_t * x_t + (1.0 - alpha_t) * (x_t * base).sum(-1, keepdim=True)
-        prior = alpha_bar_prev * x_0_probabilities + (1.0 - alpha_bar_prev) * base
+        if exact:
+            # Mixture of normalized q(x_s | x_t, x_0) distributions. Normalizing
+            # after averaging the unnormalized priors is not the same operation.
+            abar_t = self.alpha_bar.to(device)[t]
+            while abar_t.dim() < x_t.dim():abar_t = abar_t.unsqueeze(-1)
+            observed_base = (x_t * base).sum(-1, keepdim=True)
+            denominator = abar_t*x_t + (1-abar_t)*observed_base
+            mixture = x_0_probabilities / denominator.clamp_min(1e-20)
+            prior = alpha_bar_prev*mixture + (1-alpha_bar_prev)*base*mixture.sum(-1,keepdim=True)
+        else:
+            prior = alpha_bar_prev * x_0_probabilities + (1.0 - alpha_bar_prev) * base
         unnormalised = likelihood * prior
         return unnormalised / unnormalised.sum(-1, keepdim=True).clamp(min=1e-12)
 

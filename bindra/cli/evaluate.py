@@ -309,6 +309,7 @@ def _metrics(
     is_primary=None,
     bootstrap: int = 0,
     bootstrap_seed: int = 20261010,
+    endpoint_floors=None,
 ) -> dict:
     """Regression, ranking and the strong/weak call, per endpoint and overall.
 
@@ -332,25 +333,25 @@ def _metrics(
     training history invites exactly the wrong conclusion about which is real.
     """
     import numpy as np
-    from scipy.stats import kendalltau, pearsonr, spearmanr
+    from scipy.stats import pearsonr, spearmanr
     from sklearn.metrics import roc_auc_score
 
     from bindra.eval import metrics as M
     from bindra.heads.affinity import ENDPOINT_ORDER
     from bindra.training.losses.affinity import noise_floor_table
 
-    floors = noise_floor_table()
+    floors = endpoint_floors or noise_floor_table()
 
     def block(y, p, label, floor=None, rows=None):
         if len(y) < 30:
             return None
-        tau = kendalltau(y, p).statistic
         entry = {
             "n": int(len(y)),
+            "mse": float(np.mean((y - p) ** 2)),
             "rmse": float(np.sqrt(np.mean((y - p) ** 2))),
             "mae": float(np.mean(np.abs(y - p))),
             # Concordance index: the chance a random pair is ordered correctly.
-            "concordance_index": float((1 + tau) / 2),
+            "concordance_index": M._concordance_index(y,p),
             "spearman": float(spearmanr(y, p).statistic),
             "pearson": float(pearsonr(y, p).statistic),
         }
@@ -513,7 +514,7 @@ def _render(title: str, report: dict) -> None:
             continue
         print(
             f"  |   {name:<8}{entry['n']:>9,}{entry['rmse']:>9.4f}"
-            f"{floors[name]:>8.3f}{entry['rmse_over_floor']:>9.2f}"
+            f"{entry['noise_floor']:>8.3f}{entry['rmse_over_floor']:>9.2f}"
             f"{entry['typical_fold_error']:>7.0f}x"
             f"{entry['concordance_index']:>7.3f}{entry['spearman']:>7.3f}"
         )
@@ -598,6 +599,7 @@ def _score_affinity_panel(name, directory, args, model, device, cache) -> dict:
         merged["predicted"].to_numpy(),
         endpoint_index,
         merged["is_exact"].to_numpy().astype(bool),
+        endpoint_floors=getattr(args,'endpoint_floors',None),
     )
     _render(f"panel {name}", report)
     return {
@@ -652,6 +654,7 @@ def cmd_evaluate(args) -> int:
         flush=True,
     )
     args.checkpoint_epoch = payload.get("epoch")
+    args.endpoint_floors=payload.get('config',{}).get('loss',{}).get('endpoint_sigmas')
     best = payload.get("best_metric")
     if best is not None:
         print(f"[{INFO}] recorded best val RMSE during training: {best:.4f}", flush=True)
@@ -768,6 +771,7 @@ def cmd_evaluate(args) -> int:
         is_primary=frozen["is_primary"],
         bootstrap=resamples,
         bootstrap_seed=args.bootstrap_seed,
+        endpoint_floors=args.endpoint_floors,
     )
     print(f"[{OK}] scored in {time.perf_counter() - started:.0f}s", flush=True)
     results["partition"] = {

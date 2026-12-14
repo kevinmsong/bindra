@@ -393,22 +393,6 @@ class TestWriting:
         assert payload["residue_atom_is_derived"] is True
         assert "token_to_atom" in payload and "token_types" in payload
 
-    def test_ensemble_variability_is_recorded_when_supplied(self, stack, ligand_features):
-        """The specification asks for it 'where calculated', so absence is explicit."""
-        fused = _fused(stack, len(ligand_features.token_types))
-        without = export_ibam(fused, ligand_features)
-        assert without.ensemble_std is None
-        assert without.metadata()["has_ensemble_variability"] is False
-
-        members = [
-            fused.p2l_attention[-1][0].mean(dim=0),
-            fused.p2l_attention[-1][0].mean(dim=0) * 1.1,
-        ]
-        with_ensemble = export_ibam(fused, ligand_features, ensemble_attention=members)
-        assert with_ensemble.ensemble_std is not None
-        assert with_ensemble.metadata()["has_ensemble_variability"] is True
-
-
 class TestEndToEnd:
     def test_an_export_can_be_built_from_the_assembled_model(self):
         """The whole path: SMILES and protein features to exported matrices."""

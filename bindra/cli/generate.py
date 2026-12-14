@@ -13,10 +13,10 @@ Two subcommands:
     repaired. A generator whose headline validity is mostly sanitiser rescues
     has not learned chemistry.
 
-The generator is a **separate checkpoint from the affinity model**. It does not
-need one to train, and conditioning on the affinity model's attention is a
-later addition rather than a requirement, so the two can be trained in either
-order.
+The manuscript generator uses ``train-conditioned`` and ``sample-conditioned``:
+independent generator weights, conditioned by a frozen clean BINDRA companion.
+The original ``train`` and ``sample`` routes remain legacy v1 compatibility
+commands and do not implement target/iBAM conditioning.
 """
 
 from __future__ import annotations
@@ -28,6 +28,22 @@ OK = "  ok   "
 INFO = " info  "
 WARN = " warn  "
 FAIL = " FAIL  "
+
+def cmd_train_conditioned(args):
+    from bindra.generation.analog import AnalogConfig,train
+    from bindra.platform import BindraSession
+    config=AnalogConfig(epochs=args.epochs,batch_size=args.batch_size,seed=args.seed,arm=args.arm)
+    checkpoint=train(args.pairs,args.affinity_checkpoint,out=args.out,config=config,device=args.device)
+    session=BindraSession(args.affinity_checkpoint,device=args.device)
+    session.bundle(checkpoint,Path(args.out)/'bundle.json')
+    return 0
+
+def cmd_sample_conditioned(args):
+    from bindra.cli.manuscript import main as manuscript
+    values=['design','--bundle',args.bundle,'--sequence',args.sequence,'--seed-smiles',args.seed_smiles,
+        '--endpoint',args.endpoint,'--samples',str(args.samples),'--random-seed',str(args.random_seed),'--out',args.out]
+    if args.delta is not None:values+=['--delta',str(args.delta)]
+    return manuscript(values)
 
 
 def cmd_train(args) -> int:
@@ -227,6 +243,26 @@ def build_parser():
         description="Train the analog generator, or sample scaffold-constrained analogs.",
     )
     sub = parser.add_subparsers(dest="command", required=True)
+    conditioned=sub.add_parser('train-conditioned',help='Train the independent target/seed/iBAM-conditioned v2 generator.')
+    conditioned.add_argument('--pairs',required=True)
+    conditioned.add_argument('--affinity-checkpoint',required=True)
+    conditioned.add_argument('--out',required=True)
+    conditioned.add_argument('--device',default=None)
+    conditioned.add_argument('--epochs',type=int,default=20)
+    conditioned.add_argument('--batch-size',type=int,default=32)
+    conditioned.add_argument('--seed',type=int,default=20261001)
+    conditioned.add_argument('--arm',choices=['structured','global','uniform','shuffled','seed_only','target_shuffled'],default='structured')
+    conditioned.set_defaults(func=cmd_train_conditioned)
+    design=sub.add_parser('sample-conditioned',help='Unified bundle: generate, score and export candidate iBAM.')
+    design.add_argument('--bundle',required=True)
+    design.add_argument('--sequence',required=True)
+    design.add_argument('--seed-smiles',required=True)
+    design.add_argument('--endpoint',choices=['Kd','Ki','IC50'],default='Ki')
+    design.add_argument('--samples',type=int,default=100)
+    design.add_argument('--delta',type=float,default=None)
+    design.add_argument('--random-seed',type=int,default=20261001)
+    design.add_argument('--out',required=True)
+    design.set_defaults(func=cmd_sample_conditioned)
 
     t = sub.add_parser("train", help="Fit the conditional discrete diffusion.")
     t.add_argument("--processed", default="data/processed/202610")
