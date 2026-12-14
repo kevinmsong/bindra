@@ -74,7 +74,7 @@ def load_literature() -> list[dict]:
     return rows
 
 
-def render(width: float, height: float) -> None:
+def render(width: float, height: float, footnote: bool = True, suffix: str = "") -> None:
     lit = load_literature()
     rows = lit + [dict(name=b["name"], year=2026, mse=b["mse"], ci=b["ci"], flagged=False,
                        bindra=True, **{k: b[k] for k in ("color", "marker")}) for b in BINDRA]
@@ -93,7 +93,7 @@ def render(width: float, height: float) -> None:
         "pdf.fonttype": 42,
     })
     fig, (ax1, ax2) = plt.subplots(1, 2, sharey=True, figsize=(width, height),
-                                   gridspec_kw=dict(width_ratios=[1.15, 1], wspace=0.06))
+                                   gridspec_kw=dict(width_ratios=[1.15, 1], wspace=0.06 if width >= 11 else 0.1))
 
     best_lit_mse = min(r["mse"] for r in lit if not r["flagged"])
     best_lit_ci = max(r["ci"] for r in lit if r["ci"] is not None and not r["flagged"])
@@ -133,9 +133,9 @@ def render(width: float, height: float) -> None:
     # direct value labels for BINDRA rows only
     for r in rows:
         if r["bindra"]:
-            ax1.text(r["mse"] - 0.005, y[id(r)], f"{r['mse']:.4f}", va="center", ha="left",
+            ax1.text(r["mse"] - (0.005 if width >= 11 else 0.0065), y[id(r)], f"{r['mse']:.4f}", va="center", ha="left",
                      fontsize=10, color=INK, fontweight="bold")
-            ax2.text(r["ci"] - 0.0018, y[id(r)], f"{r['ci']:.4f}", va="center",
+            ax2.text(r["ci"] - (0.0018 if width >= 11 else 0.0022), y[id(r)], f"{r['ci']:.4f}", va="center",
                      ha="right", fontsize=10, color=INK, fontweight="bold")
 
     ax1.set_yticks(range(n))
@@ -148,10 +148,14 @@ def render(width: float, height: float) -> None:
             t.set_fontweight("bold")
     ax1.set_ylim(-0.7, n + 0.9)
 
-    ax1.set_xlim(0.40, 0.165)  # inverted so "better" points right in both panels
-    ax1.set_xlabel("Davis test MSE (pKd²), lower is better  →", fontsize=11)
+    ax1.set_xlim(0.40, 0.165 if width >= 11 else 0.15)  # inverted so "better" points right in both panels
+    ax1.set_xlabel("Davis test MSE (pKd²), lower is better  →" if width >= 11
+                   else "Davis test MSE (pKd²), lower →", fontsize=11)
+    ax1.set_xticks([0.40, 0.35, 0.30, 0.25, 0.20])
+    ax2.set_xticks([0.87, 0.88, 0.89, 0.90, 0.91, 0.92])
     ax2.set_xlim(0.865, 0.92)
-    ax2.set_xlabel("Concordance index, higher is better  →", fontsize=11)
+    ax2.set_xlabel("Concordance index, higher is better  →" if width >= 11
+                   else "Concordance index (CI), higher →", fontsize=11)
 
     handles = [
         Line2D([], [], marker="D", ms=9, ls="none", mfc=BINDRA[0]["color"], mec="white",
@@ -163,17 +167,20 @@ def render(width: float, height: float) -> None:
         Line2D([], [], marker="o", ms=7.5, ls="none", mfc="white", mec=LIT_GRAY, mew=1.6,
                label="Published, protocol flagged"),
     ]
-    fig.legend(handles=handles, loc="upper center", ncol=4, frameon=False, fontsize=10.5,
-               bbox_to_anchor=(0.56, 1.0), handletextpad=0.3, columnspacing=1.4)
-    fig.text(0.01, 0.005,
-             "Davis warm test (5,010 pairs). Literature: author-reported values from a 19-model "
-             "primary-source registry; n.r. = not reported.\nBINDRA: 3-seed prediction ensembles; "
-             "retrospective (test set inspected during development).",
-             fontsize=8.2, color=MUTED, ha="left", va="bottom")
-    fig.subplots_adjust(left=0.20, right=0.985, top=0.92, bottom=0.155)
+    fig.legend(handles=handles, loc="upper center", ncol=4 if width >= 11 else 2, frameon=False, fontsize=10.5,
+               bbox_to_anchor=(0.56 if width >= 11 else 0.6, 1.0), handletextpad=0.3, columnspacing=1.4)
+    if footnote:
+        fig.text(0.01, 0.005,
+                 "Davis warm test (5,010 pairs). Literature: author-reported values from a 19-model "
+                 "primary-source registry; n.r. = not reported.\nBINDRA: 3-seed prediction ensembles; "
+                 "retrospective (test set inspected during development).",
+                     fontsize=8.2, color=MUTED, ha="left", va="bottom")
+    wide = width >= 11
+    fig.subplots_adjust(left=0.20 if wide else 0.29, right=0.985 if wide else 0.965, top=0.92 if wide else 0.895,
+                        bottom=(0.155 if wide else 0.12) if footnote else 0.10)
 
     OUT.mkdir(parents=True, exist_ok=True)
-    stem = OUT / "davis_literature_comparison"
+    stem = OUT / f"davis_literature_comparison{suffix}"
     fig.savefig(stem.with_suffix(".png"), dpi=600, facecolor="white")
     fig.savefig(stem.with_suffix(".pdf"), facecolor="white")
     fig.savefig(stem.with_suffix(".svg"), facecolor="white")
@@ -185,5 +192,9 @@ if __name__ == "__main__":
     p = argparse.ArgumentParser()
     p.add_argument("--width", type=float, default=12.0)
     p.add_argument("--height", type=float, default=6.6)
+    p.add_argument("--slide", action="store_true",
+                   help="also write an 8.8 x 5.9 in slide variant without footnote (_slide)")
     a = p.parse_args()
     render(a.width, a.height)
+    if a.slide:
+        render(8.8, 5.9, footnote=False, suffix="_slide")
